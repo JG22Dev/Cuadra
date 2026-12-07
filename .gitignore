@@ -1,0 +1,11 @@
+node_modules/
+.env
+.DS_Store
+
+# Archivos de firma y compilados: nunca subirlos a GitHub
+firma/
+*.keystore
+*.jks
+entregas/
+*.aab
+*.apk

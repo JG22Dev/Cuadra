@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Cuadra",
+    "slug": "cuadra",
+    "version": "0.9.3",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ar.vinkko.cuadra"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1F4FD1",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "ar.vinkko.cuadra"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "cuadra",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "La cámara se usa para leer el QR y la dirección de las etiquetas.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Se usa para elegir fotos de etiquetas de la galería.",
+          "cameraPermission": "La cámara se usa para leer las etiquetas.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-dev-client"
+    ]
+  }
+}

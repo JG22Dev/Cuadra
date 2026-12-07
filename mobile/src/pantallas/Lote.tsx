@@ -1,0 +1,332 @@
+import { randomUUID } from 'expo-crypto';
+import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, FlatList, Image, Modal, Pressable, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ConTeclado } from '../ui/Teclado';
+import { agregarACola, guardarFotoLocal, leerCola } from '../lib/cola';
+import { actualizarCarga, cargasParaComparar, traerLocalidades } from '../lib/datos';
+import { leerFoto, type Lectura } from '../lib/lector';
+import { useSesion } from '../lib/sesion';
+import { mensajeError, supabase } from '../lib/supabase';
+import type { PropsDe } from '../navegacion';
+import { claveDireccion, ETIQUETA_TIPO, hoy, type Carga, type Localidad } from '../shared';
+import { CamposCarga, type ValoresCarga } from '../ui/CamposCarga';
+import { Boton, Pildora, Tarjeta, c, s } from '../ui/componentes';
+
+type EstadoFila = 'ok' | 'revisar' | 'repetida' | 'asignada';
+
+interface Fila {
+  key: string;
+  lectura: Lectura;
+  v: ValoresCarga;
+  estado: EstadoFila;
+  motivo: string;
+  asignada?: Carga; // envío que te asignaron: se actualiza ese en vez de crear otro
+}
+
+function valoresDe(l: Lectura): ValoresCarga {
+  return {
+    direccion: l.direccion,
+    localidad: l.localidad,
+    partido: l.partido,
+    tipo: l.tipo,
+    distancia: l.distancia,
+    distancia_cambiada: false,
+    estado: 'entregado',
+    nota: '',
+  };
+}
+
+export function Lote({ navigation }: PropsDe<'Lote'>) {
+  const { perfil } = useSesion();
+  const [zonas, setZonas] = useState<Localidad[]>([]);
+  const [filas, setFilas] = useState<Fila[]>([]);
+  const [progreso, setProgreso] = useState<{ hechas: number; total: number } | null>(null);
+  const [editando, setEditando] = useState<Fila | null>(null);
+  const [filtro, setFiltro] = useState<'todas' | 'revisar'>('todas');
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    traerLocalidades().then(setZonas);
+  }, []);
+
+  async function elegirFotos() {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 60, quality: 1 });
+    if (r.canceled || !perfil) return;
+    const fotos = r.assets;
+    setProgreso({ hechas: 0, total: fotos.length });
+    const leidas: Lectura[] = [];
+    for (const foto of fotos) {
+      leidas.push(await leerFoto(foto.uri, zonas));
+      setProgreso({ hechas: leidas.length, total: fotos.length });
+    }
+    await marcarRepetidas(leidas);
+    setProgreso(null);
+  }
+
+  /** Marca repetidas dentro de las fotos elegidas y contra lo que ya está cargado. */
+  async function marcarRepetidas(leidas: Lectura[]) {
+    if (!perfil) return;
+    const fecha = hoy();
+    const codigos = leidas.map((l) => l.codigo).filter((x): x is string => Boolean(x));
+    let yaCargadas: { codigo: string | null; direccion: string }[] = [];
+    let asignadas = new Map<string, Carga>();
+    try {
+      const [delDia, porCodigo] = await Promise.all([
+        cargasParaComparar(perfil.id, null, fecha),
+        codigos.length ? supabase.from('cargas').select('codigo, direccion').in('codigo', codigos) : Promise.resolve({ data: [] }),
+      ]);
+      asignadas = new Map(
+        delDia.filter((c) => c.codigo && c.repartidor_id === perfil.id && c.estado !== 'entregado').map((c) => [c.codigo as string, c]),
+      );
+      yaCargadas = [...delDia, ...((porCodigo.data as { codigo: string; direccion: string }[]) ?? [])].filter(
+        (c) => !(c.codigo && asignadas.has(c.codigo)),
+      );
+    } catch {
+      // sin señal
+    }
+    yaCargadas = [...yaCargadas, ...(await leerCola())];
+    const codigosVistos = new Set(yaCargadas.map((c) => c.codigo).filter(Boolean));
+
+    const nuevas: Fila[] = leidas.map((l) => {
+      let estado: EstadoFila = l.revisar ? 'revisar' : 'ok';
+      let motivo = l.motivo;
+      const asignada = l.codigo ? asignadas.get(l.codigo) : undefined;
+      if (asignada && !codigosVistos.has(l.codigo as string)) {
+        estado = 'asignada';
+        motivo = 'Envío asignado: se marca como entregado';
+      } else if (l.codigo && codigosVistos.has(l.codigo)) {
+        estado = 'repetida';
+        motivo = 'Mismo código que otra ya cargada';
+      } else if (!l.codigo) {
+        const clave = claveDireccion(l.direccion);
+        if (clave && yaCargadas.some((y) => !y.codigo && claveDireccion(y.direccion) === clave)) {
+          estado = 'revisar';
+          motivo = 'Ya hay uno sin código en esta dirección';
+        }
+      }
+      if (l.codigo) codigosVistos.add(l.codigo);
+      return { key: randomUUID(), lectura: l, v: valoresDe(l), estado, motivo, asignada: estado === 'asignada' ? asignada : undefined };
+    });
+    setFilas((a) => [...a, ...nuevas]);
+  }
+
+  const resumen = useMemo(() => {
+    const r = { ok: 0, revisar: 0, repetida: 0, asignada: 0, flex: 0, particular: 0 };
+    for (const f of filas) {
+      r[f.estado]++;
+      if (f.estado !== 'repetida') {
+        if (f.v.tipo === 'particular') r.particular++;
+        else r.flex++;
+      }
+    }
+    return r;
+  }, [filas]);
+  const aGuardar = filas.filter((f) => f.estado !== 'repetida');
+  const visibles = filtro === 'todas' ? filas : filas.filter((f) => f.estado === 'revisar' || f.estado === 'repetida');
+
+  async function guardarTodas() {
+    if (!perfil || aGuardar.length === 0) return;
+    const faltan = aGuardar.filter((f) => !f.v.direccion.trim()).length;
+    if (faltan > 0) {
+      Alert.alert('Faltan direcciones', `${faltan} ${faltan === 1 ? 'foto no tiene' : 'fotos no tienen'} dirección. Tocalas para completarlas.`);
+      return;
+    }
+    setGuardando(true);
+    try {
+      const fecha = hoy();
+      const ahora = Date.now();
+      const items = [];
+      const fallaron: string[] = [];
+      for (const f of aGuardar.filter((x) => x.asignada)) {
+        const a = f.asignada as Carga;
+        try {
+          await actualizarCarga(a.id, {
+            estado: f.v.estado,
+            fecha_entrega: f.v.estado === 'entregado' ? fecha : null,
+            intentos: a.estado === 'pendiente' ? a.intentos : a.intentos + 1,
+          });
+        } catch (e) {
+          fallaron.push(`${a.direccion}: ${mensajeError(e)}`);
+        }
+      }
+      for (const [i, f] of aGuardar.filter((x) => !x.asignada).entries()) {
+        const client_id = randomUUID();
+        items.push({
+          client_id,
+          repartidor_id: perfil.id,
+          codigo: f.lectura.codigo,
+          ...f.v,
+          fecha_retiro: fecha,
+          fecha_entrega: f.v.estado === 'entregado' ? fecha : null,
+          foto_local: await guardarFotoLocal(f.lectura.fotoUri, client_id),
+          creado_en: new Date(ahora + i).toISOString(),
+        });
+      }
+      if (items.length) await agregarACola(items);
+      if (fallaron.length) {
+        Alert.alert('Algunos envíos asignados no se actualizaron', `${fallaron.join('\n')}\n\nMarcalos desde Pendientes cuando tengas señal.`);
+      }
+      navigation.goBack();
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  function quitar(key: string) {
+    setFilas((a) => a.filter((f) => f.key !== key));
+  }
+
+  if (filas.length === 0 && !progreso) {
+    return (
+      <SafeAreaView style={[s.pantalla, { padding: 20, gap: 14 }]} edges={['bottom']}>
+        <Text style={{ fontSize: 15, color: c.grisOscuro }}>
+          Elegí de la galería las fotos de las etiquetas que entregaste. La app lee cada una y te muestra la lista para revisar antes de guardar.
+        </Text>
+        <Text style={{ fontSize: 13, color: c.gris }}>Para que se lean bien: una etiqueta por foto, de cerca, derecha y con luz.</Text>
+        <Boton texto="Elegir fotos" onPress={elegirFotos} />
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={s.pantalla} edges={['bottom']}>
+      <FlatList
+        data={visibles}
+        keyExtractor={(f) => f.key}
+        contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 24 }}
+        ListHeaderComponent={
+          <View style={{ gap: 12, marginBottom: 4 }}>
+            <View style={{ backgroundColor: c.oscuro, borderRadius: 14, padding: 14, gap: 10 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>
+                  {progreso ? `Leyendo ${progreso.hechas} de ${progreso.total}…` : `${filas.length} fotos leídas`}
+                </Text>
+                <Text style={{ color: '#C9CED6', fontSize: 13 }}>
+                  {resumen.flex} Flex · {resumen.particular} part.
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {[
+                  ['Bien leídas', resumen.ok, '#8FE0B0'],
+                  ['Revisar', resumen.revisar, '#FFD58A'],
+                  ['Repetidas', resumen.repetida, '#FFB3AB'],
+                  ...(resumen.asignada ? [['Asignados', resumen.asignada, '#9FC2FF']] : []),
+                ].map(([t, n, col]) => (
+                  <View key={String(t)} style={{ flex: 1, backgroundColor: c.oscuro2, borderRadius: 8, padding: 8 }}>
+                    <Text style={{ color: String(col), fontSize: 12 }}>{t}</Text>
+                    <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700' }}>{n}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['todas', 'revisar'] as const).map((f) => (
+                <Pressable
+                  key={f}
+                  onPress={() => setFiltro(f)}
+                  style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, justifyContent: 'center', backgroundColor: filtro === f ? c.oscuro : '#fff', borderWidth: filtro === f ? 0 : 1, borderColor: '#D5DAE1' }}
+                >
+                  <Text style={{ color: filtro === f ? '#fff' : c.ambar, fontSize: 13 }}>
+                    {f === 'todas' ? `Todas ${filas.length}` : `Para revisar ${resumen.revisar + resumen.repetida}`}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        }
+        renderItem={({ item: f }) => (
+          <Pressable onPress={() => setEditando(f)}>
+            <Tarjeta estilo={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10 }}>
+              <Image source={{ uri: f.lectura.fotoUri }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#DDE2E9' }} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.filaTitulo} numberOfLines={1}>
+                  {f.v.direccion || 'No se leyó la dirección'}
+                  {f.v.localidad ? `, ${f.v.localidad}` : ''}
+                </Text>
+                <Text style={s.filaSub} numberOfLines={1}>
+                  {f.estado === 'ok' ? `${ETIQUETA_TIPO[f.v.tipo]} · ${f.v.partido || '—'}` : f.motivo}
+                </Text>
+              </View>
+              {f.estado === 'ok' ? (
+                f.v.distancia === 'corto' ? <Pildora texto="Corto" color={c.azul} fondo={c.azulSuave} /> : <Pildora texto="Largo" color={c.naranja} fondo={c.naranjaSuave} />
+              ) : f.estado === 'asignada' ? (
+                <Pildora texto="Asignado" color={c.verde} fondo={c.verdeSuave} />
+              ) : f.estado === 'revisar' ? (
+                <Pildora texto="Revisar" color={c.ambar} fondo={c.ambarSuave} />
+              ) : (
+                <Pildora texto="Repetida" color={c.rojo} fondo={c.rojoSuave} />
+              )}
+            </Tarjeta>
+          </Pressable>
+        )}
+        ListFooterComponent={
+          progreso ? undefined : (
+            <Pressable onPress={elegirFotos} style={{ minHeight: 44, justifyContent: 'center', marginTop: 4 }}>
+              <Text style={{ color: c.azul, textAlign: 'center', fontWeight: '600' }}>+ Agregar más fotos</Text>
+            </Pressable>
+          )
+        }
+      />
+      <View style={{ padding: 16, paddingBottom: 20, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: c.borde, gap: 6 }}>
+        <Boton
+          texto={`Guardar ${aGuardar.length} ${aGuardar.length === 1 ? 'entrega' : 'entregas'}`}
+          onPress={guardarTodas}
+          cargando={guardando}
+          deshabilitado={Boolean(progreso) || aGuardar.length === 0}
+        />
+        <Text style={{ fontSize: 11, color: c.gris, textAlign: 'center' }}>Las repetidas no se guardan. Tocá una fila para corregirla.</Text>
+      </View>
+
+      <Modal visible={Boolean(editando)} animationType="slide" onRequestClose={() => setEditando(null)} navigationBarTranslucent statusBarTranslucent>
+        {editando && (
+          <EditarFila
+            fila={editando}
+            zonas={zonas}
+            onCerrar={() => setEditando(null)}
+            onGuardar={(f) => {
+              setFilas((a) => a.map((x) => (x.key === f.key ? f : x)));
+              setEditando(null);
+            }}
+            onQuitar={() => {
+              quitar(editando.key);
+              setEditando(null);
+            }}
+          />
+        )}
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+function EditarFila({
+  fila,
+  zonas,
+  onCerrar,
+  onGuardar,
+  onQuitar,
+}: {
+  fila: Fila;
+  zonas: Localidad[];
+  onCerrar: () => void;
+  onGuardar: (f: Fila) => void;
+  onQuitar: () => void;
+}) {
+  const [v, setV] = useState(fila.v);
+  return (
+    <SafeAreaView style={s.pantalla}>
+      <ConTeclado>
+        <Image source={{ uri: fila.lectura.fotoUri }} style={{ width: '100%', height: 260, borderRadius: 12, backgroundColor: '#DDE2E9' }} resizeMode="contain" />
+        {fila.estado === 'repetida' && <Text style={{ color: c.rojo }}>{fila.motivo}. Si igual es otro paquete, guardala y deja de estar marcada.</Text>}
+        <CamposCarga v={v} set={(cambios) => setV((a) => ({ ...a, ...cambios }))} zonas={zonas} />
+        <Boton
+          texto="Listo"
+          onPress={() => onGuardar({ ...fila, v, estado: v.direccion.trim() && v.localidad.trim() ? 'ok' : 'revisar', motivo: v.direccion.trim() ? '' : 'Falta la dirección' })}
+        />
+        <Boton texto="Quitar esta foto" tipo="peligro" onPress={onQuitar} />
+        <Boton texto="Cancelar" tipo="secundario" onPress={onCerrar} />
+      </ConTeclado>
+    </SafeAreaView>
+  );
+}

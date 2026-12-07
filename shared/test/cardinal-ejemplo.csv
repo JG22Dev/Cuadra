@@ -1,0 +1,7 @@
+﻿"entrega";"internalID";"externalID";"client";"tipo";"chofer";"address";"town";"CP";"status"
+"04/12/26";"AAA041226144424302";"2000010000000001";"CLIENTE A";"Flex";"Javier  javier";"Calle Falsa 2563, Quilmes Oeste";"Quilmes Oeste";"1879";"Entregado"
+"04/12/26";"BBB041226152059594";"2000010000000002";"CLIENTE B";"Flex";"Javier  javier";"Calle Inventada 149, Quilmes";"Quilmes";"1878";"Entregado"
+"04/12/26";"CCC041226142800182";"2000010000000003";"CLIENTE C";"Flex";"Luis  luis";"Calle Ejemplo 2405, Bernal Este";"Bernal Este";"1876";"Reprogramado"
+"04/12/26";"DDD041226130948450";"";"CLIENTE D";"Normal";"Javier  javier";"Pasaje Prueba 252, Wilde, Provincia de Buenos Aires";"Wilde";"1875";"En Reparto"
+"03/12/26";"EEE031226133040313";"2000010000000005";"CLIENTE E";"Flex";"";"Calle Vieja 1619, Avellaneda";"Avellaneda";"1870";"Pedido Cancelado"
+"04/12/26";"FFF041226150027689";"2000010000000006";"CLIENTE F";"Flex";"Javier  javier";"Calle ""Con Comillas"" 879, Wilde";"Wilde";"1875";"Entregado"
