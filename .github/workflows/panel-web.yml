@@ -1,4 +1,4 @@
- Publica el panel web en GitHub Pages cada vez que se sube un cambio a main.
+# Publica el panel web en GitHub Pages cada vez que se sube un cambio a main.
 name: Publicar panel web
 
 on:
