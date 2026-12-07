@@ -1,4 +1,4 @@
-# Publica el panel web en GitHub Pages cada vez que se sube un cambio a main.
+ Publica el panel web en GitHub Pages cada vez que se sube un cambio a main.
 name: Publicar panel web
 
 on:
@@ -30,8 +30,9 @@ jobs:
       - name: Instalar y compilar
         working-directory: web
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Son datos públicos (la clave publicable de Supabase). La clave secreta NUNCA va acá.
+          VITE_SUPABASE_URL: https://tafmlwmshlijqedezvlm.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_91Bl2oGaY3Nmb9NwJpA5Gg_t0rS8mq6
         run: |
           npm ci
           npm run build
