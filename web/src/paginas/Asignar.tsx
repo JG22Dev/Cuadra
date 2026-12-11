@@ -116,6 +116,37 @@ export function Asignar() {
     }
   }
 
+  // Envíos que un repartidor cargó solo con el QR (sin dirección): el listado tiene la dirección.
+  const sinDireccion = useMemo(
+    () =>
+      listado
+        .map((f) => ({ f, c: existentes.get(f.idExterno) ?? existentes.get(f.idInterno) }))
+        .filter((x): x is { f: FilaLogistica; c: Carga } => Boolean(x.c && !x.c.direccion?.trim())),
+    [listado, existentes],
+  );
+
+  async function completarDirecciones() {
+    setGuardando(true);
+    setError('');
+    try {
+      for (const { f, c } of sinDireccion) {
+        const d = filaACarga(f, zonas.datos ?? []);
+        const cambios: Partial<Carga> = { direccion: d.direccion, localidad: d.localidad, partido: d.partido };
+        if (!c.distancia_cambiada) cambios.distancia = d.distancia; // si el repartidor la cambió a mano, se respeta
+        const { error: e } = await supabase.from('cargas').update(cambios).eq('id', c.id);
+        if (e) throw e;
+      }
+      setMensaje(`Listo: se completaron ${sinDireccion.length} direcciones con el listado.`);
+      const codigos = [...new Set(listado.flatMap((f) => [f.idExterno, f.idInterno]).filter(Boolean))];
+      const cs = await cargasPorCodigo(codigos);
+      setExistentes(new Map(cs.filter((c) => c.codigo).map((c) => [c.codigo as string, c])));
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   const destino = (x: Fila) => asignacion[x.clave] ?? x.existente?.repartidor_id ?? '';
   const cambios = filas.filter((x) => destino(x) && destino(x) !== x.existente?.repartidor_id);
 
@@ -222,6 +253,18 @@ export function Asignar() {
             </button>
           </div>
           {mensaje && <div style={{ color: 'var(--verde)', fontSize: 14 }}>{mensaje}</div>}
+
+          {sinDireccion.length > 0 && (
+            <div className="tarjeta filtros" style={{ borderLeft: '4px solid var(--ambar)' }}>
+              <span style={{ flex: '1 1 300px', fontSize: 14 }}>
+                <b>{sinDireccion.length}</b> {sinDireccion.length === 1 ? 'envío fue cargado' : 'envíos fueron cargados'} solo con el QR, sin dirección.
+                Este listado tiene la dirección y la zona: ¿las completo?
+              </span>
+              <button className="boton primario" disabled={guardando} onClick={completarDirecciones}>
+                Completar {sinDireccion.length} {sinDireccion.length === 1 ? 'dirección' : 'direcciones'}
+              </button>
+            </div>
+          )}
 
           <section className="tarjeta tabla">
             <h2>Envíos ({filas.length})</h2>

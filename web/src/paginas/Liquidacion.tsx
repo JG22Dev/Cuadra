@@ -7,8 +7,8 @@ import {
   nombreDe,
   pagosDeSemana,
   perfiles,
+  tarifasAdmin,
   tarifasDeTodos,
-  tarifasLogistica,
   useDatos,
 } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
@@ -19,20 +19,22 @@ export function Liquidacion() {
   const [fecha, setFecha] = useState(hoy());
   const [desde, hasta] = rango('semana', fecha);
   const { datos, error, cargando, recargar } = useDatos(async () => {
-    const [equipo, cargas, colectas, adelantos, pagos, tarifas, logistica] = await Promise.all([
+    const [equipo, cargas, colectas, adelantos, pagos, tarifas, mias] = await Promise.all([
       perfiles(),
       cargasEntre(desde, hasta),
       colectasEntre(desde, hasta),
       adelantosEntre(desde, hasta),
       pagosDeSemana(desde),
       tarifasDeTodos(),
-      tarifasLogistica(),
+      tarifasAdmin(),
     ]);
-    return { equipo, cargas, colectas, adelantos, pagos, tarifas, logistica };
+    return { equipo, cargas, colectas, adelantos, pagos, tarifas, mias };
   }, [desde, hasta]);
 
-  const [editTarifas, setEditTarifas] = useState<{ corto: string; largo: string; sabado: string } | null>(null);
-  const [adelanto, setAdelanto] = useState({ repartidor: '', monto: '', quien: 'admin', fecha: hoy(), nota: '' });
+  // Tarifas que fijás vos para un repartidor (lo que le pagás). id = repartidor que estás editando.
+  const [editTarifas, setEditTarifas] = useState<{ id: string; corto: string; largo: string; sabado: string } | null>(null);
+  const [adelanto, setAdelanto] = useState({ repartidor: '', monto: '', fecha: hoy(), nota: '' });
+  const [colecta, setColecta] = useState({ repartidor: '', lugar: '', cantidad: '', monto: '', fecha: hoy() });
 
   const filas = useMemo(() => {
     if (!datos) return [];
@@ -41,41 +43,72 @@ export function Liquidacion() {
         const cargas = datos.cargas.filter((c) => c.repartidor_id === p.id);
         const colectas = datos.colectas.filter((c) => c.repartidor_id === p.id);
         const adelantos = datos.adelantos.filter((a) => a.repartidor_id === p.id);
-        const tarifas = datos.tarifas.get(p.id) ?? { corto: 0, largo: 0, sabado: 0 };
+        const deEl = datos.tarifas.get(p.id) ?? { corto: 0, largo: 0, sabado: 0 };
+        const mias = datos.mias.get(p.id) ?? null;
+        // Se paga con TUS tarifas; si todavía no le cargaste, con las que puso él.
+        const tarifas = mias ?? deEl;
+        const distintas = Boolean(mias && (mias.corto !== deEl.corto || mias.largo !== deEl.largo || mias.sabado !== deEl.sabado) && (deEl.corto || deEl.largo));
         const l = liquidar(cargas, tarifas, colectas, adelantos);
         const particulares = cargas.filter((c) => c.estado === 'entregado' && c.tipo === 'particular').length;
         const pago = datos.pagos.find((x) => x.repartidor_id === p.id);
         const actividad = cargas.length + colectas.length + adelantos.length;
-        return { p, l, particulares, tarifas, pago, actividad };
+        return { p, l, particulares, tarifas, deEl, mias, distintas, pago, actividad };
       })
-      .filter((f) => f.actividad > 0 || f.pago);
+      .filter((f) => f.actividad > 0 || f.pago || (f.p.activo && f.p.rol === 'repartidor'));
   }, [datos]);
 
   const totales = useMemo(() => {
     if (!datos) return null;
-    // Lo que paga la logística: todos los entregados de la semana con sus tarifas,
-    // menos los adelantos que dio ella directamente.
-    const bruto = liquidar(datos.cargas, datos.logistica).subtotal;
-    const adelantosLogistica = datos.adelantos
-      .filter((a) => a.quien_dio === 'logistica')
-      .reduce((s, a) => s + Number(a.monto), 0);
-    const tePaga = bruto - adelantosLogistica;
     const pagas = filas.reduce((s, f) => s + f.l.aPagar, 0);
-    const sinTarifa = !datos.logistica.corto && !datos.logistica.largo;
-    return { tePaga, pagas, queda: tePaga - pagas, sinTarifa };
+    const pagado = filas.reduce((s, f) => s + (f.pago ? Number(f.pago.monto) : 0), 0);
+    const paquetes = filas.reduce((s, f) => s + f.l.cortos + f.l.largos, 0);
+    return { pagas, pagado, falta: Math.max(0, pagas - pagado), paquetes };
   }, [datos, filas]);
 
-  async function guardarTarifasLogistica() {
+  async function guardarMisTarifas() {
     if (!editTarifas) return;
     const n = (t: string) => Number(t.replace(/[^\d]/g, '') || 0);
-    const { error: e } = await supabase
-      .from('tarifas_logistica')
-      .update({ corto: n(editTarifas.corto), largo: n(editTarifas.largo), sabado: n(editTarifas.sabado) })
-      .eq('id', 1);
-    if (e) return alert(mensajeError(e));
+    const { error: e } = await supabase.from('tarifas_admin').upsert({
+      repartidor_id: editTarifas.id,
+      corto: n(editTarifas.corto),
+      largo: n(editTarifas.largo),
+      sabado: n(editTarifas.sabado),
+      actualizado_en: new Date().toISOString(),
+    });
+    if (e) {
+      return alert(
+        /tarifas_admin/.test(e.message)
+          ? 'Falta un paso en Supabase: corré el archivo supabase/migrations/005_tarifas_admin_y_fotos.sql en el SQL Editor.'
+          : mensajeError(e),
+      );
+    }
     setEditTarifas(null);
     recargar();
   }
+
+  async function registrarColecta(ev: FormEvent) {
+    ev.preventDefault();
+    const monto = Number(colecta.monto.replace(/[^\d]/g, '') || 0);
+    if (!colecta.repartidor || !colecta.lugar.trim()) return;
+    const { error: e } = await supabase.from('colectas').insert({
+      repartidor_id: colecta.repartidor,
+      lugar: colecta.lugar.trim(),
+      cantidad: Number(colecta.cantidad || 0),
+      monto,
+      fecha: colecta.fecha,
+    });
+    if (e) return alert(mensajeError(e));
+    setColecta((c) => ({ ...c, lugar: '', cantidad: '', monto: '' }));
+    recargar();
+  }
+
+  async function borrarColecta(id: string) {
+    if (!confirm('¿Borrar esta colecta?')) return;
+    const { error: e } = await supabase.from('colectas').delete().eq('id', id);
+    if (e) return alert(mensajeError(e));
+    recargar();
+  }
+
 
   async function marcarPagado(repartidorId: string, monto: number) {
     const { error: e } = await supabase.from('pagos').upsert({ repartidor_id: repartidorId, semana_inicio: desde, monto, pagado_en: new Date().toISOString() });
@@ -97,7 +130,7 @@ export function Liquidacion() {
     const { error: e } = await supabase.from('adelantos').insert({
       repartidor_id: adelanto.repartidor,
       monto,
-      quien_dio: adelanto.quien,
+      quien_dio: 'admin',
       fecha: adelanto.fecha,
       nota: adelanto.nota.trim(),
     });
@@ -132,7 +165,6 @@ export function Liquidacion() {
   }
 
   const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
-  const log = datos?.logistica;
 
   return (
     <>
@@ -153,9 +185,9 @@ export function Liquidacion() {
 
       {totales && (
         <div className="kpis">
-          <Kpi t={`Te paga ${log?.nombre ?? 'la logística'}`} v={totales.sinTarifa ? '—' : pesos(totales.tePaga)} tipo="oscuro" nota={totales.sinTarifa ? 'Cargá sus tarifas abajo' : 'Menos sus adelantos'} />
-          <Kpi t="Pagás al equipo" v={pesos(totales.pagas)} nota="Menos adelantos ya dados" />
-          <Kpi t="Te queda" v={totales.sinTarifa ? '—' : pesos(totales.queda)} tipo="verde" nota="Diferencia de la semana" />
+          <Kpi t="Pagás al equipo" v={pesos(totales.pagas)} tipo="oscuro" nota="Ya descontados los adelantos" />
+          <Kpi t="Ya pagado" v={pesos(totales.pagado)} tipo="verde" nota="Marcado como pagado" />
+          <Kpi t="Falta pagar" v={pesos(totales.falta)} nota={`${totales.paquetes} paquetes entregados en la semana`} />
         </div>
       )}
 
@@ -164,17 +196,57 @@ export function Liquidacion() {
         <table style={{ minWidth: 900 }}>
           <thead>
             <tr>
-              <th>Repartidor</th><th>Cortos</th><th>Largos</th><th>De sábado</th><th>Partic. (incl.)</th><th>Colectas</th><th>Subtotal</th><th>Adelantos</th><th>A pagar</th><th>Estado</th>
+              <th>Repartidor</th><th>Tarifa (corto / largo / sáb.)</th><th>Cortos</th><th>Largos</th><th>De sábado</th><th>Partic. (incl.)</th><th>Colectas</th><th>Subtotal</th><th>Adelantos</th><th>A pagar</th><th>Estado</th>
             </tr>
           </thead>
           <tbody>
             {filas.map((f) => {
               const sinTarifas = !f.tarifas.corto && !f.tarifas.largo;
+              const editando = editTarifas?.id === f.p.id;
               return (
                 <tr key={f.p.id}>
                   <td style={{ fontWeight: 600 }}>
                     {nombreDe(f.p)}
-                    {sinTarifas && <div style={{ fontSize: 12, color: 'var(--ambar)', fontWeight: 400 }}>no cargó sus tarifas</div>}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {editando && editTarifas ? (
+                      <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                        {(['corto', 'largo', 'sabado'] as const).map((k) => (
+                          <input
+                            key={k}
+                            className="campo"
+                            style={{ width: 74, minHeight: 32 }}
+                            aria-label={k === 'sabado' ? 'Sábado' : k === 'corto' ? 'Corto' : 'Largo'}
+                            placeholder={k === 'sabado' ? 'Sáb.' : k === 'corto' ? 'Corto' : 'Largo'}
+                            inputMode="numeric"
+                            value={editTarifas[k]}
+                            onChange={(e) => setEditTarifas({ ...editTarifas, [k]: e.target.value })}
+                          />
+                        ))}
+                        <button className="boton primario chico" onClick={guardarMisTarifas}>Guardar</button>
+                        <button className="enlace" onClick={() => setEditTarifas(null)}>cancelar</button>
+                      </span>
+                    ) : (
+                      <span>
+                        {sinTarifas ? <span style={{ color: 'var(--ambar)' }}>sin tarifa</span> : `${pesos(f.tarifas.corto)} / ${pesos(f.tarifas.largo)} / ${pesos(f.tarifas.sabado)}`}{' '}
+                        <button
+                          className="enlace"
+                          style={{ fontSize: 12 }}
+                          onClick={() => setEditTarifas({ id: f.p.id, corto: String(f.tarifas.corto || ''), largo: String(f.tarifas.largo || ''), sabado: String(f.tarifas.sabado || '') })}
+                        >
+                          cambiar
+                        </button>
+                        <div style={{ fontSize: 12, color: f.distintas ? 'var(--naranja)' : 'var(--gris)' }}>
+                          {f.mias
+                            ? f.distintas
+                              ? `Él puso ${pesos(f.deEl.corto)} / ${pesos(f.deEl.largo)} / ${pesos(f.deEl.sabado)}`
+                              : 'Fijada por vos'
+                            : sinTarifas
+                              ? 'Ponele la tarifa'
+                              : 'La que puso él en la app'}
+                        </div>
+                      </span>
+                    )}
                   </td>
                   <td>{f.l.cortos}</td>
                   <td>{f.l.largos}</td>
@@ -198,7 +270,7 @@ export function Liquidacion() {
               );
             })}
             {filas.length === 0 && (
-              <tr><td colSpan={10} className="vacio">Sin movimientos esta semana</td></tr>
+              <tr><td colSpan={11} className="vacio">Sin movimientos esta semana</td></tr>
             )}
           </tbody>
         </table>
@@ -213,10 +285,6 @@ export function Liquidacion() {
               {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
             </select>
             <input className="campo" style={{ width: 120 }} placeholder="$ monto" aria-label="Monto" inputMode="numeric" value={adelanto.monto} onChange={(e) => setAdelanto({ ...adelanto, monto: e.target.value })} required />
-            <select className="campo" aria-label="Quién lo dio" value={adelanto.quien} onChange={(e) => setAdelanto({ ...adelanto, quien: e.target.value })}>
-              <option value="admin">Lo di yo</option>
-              <option value="logistica">Lo dio la logística</option>
-            </select>
             <input className="campo" type="date" aria-label="Fecha" value={adelanto.fecha} onChange={(e) => setAdelanto({ ...adelanto, fecha: e.target.value })} />
             <input className="campo" style={{ flex: '1 1 140px' }} placeholder="Nota (opcional)" aria-label="Nota" value={adelanto.nota} onChange={(e) => setAdelanto({ ...adelanto, nota: e.target.value })} />
             <button className="boton primario">+ Registrar adelanto</button>
@@ -226,7 +294,7 @@ export function Liquidacion() {
               <div key={a.id} style={{ flex: '1 1 260px', border: '1px solid var(--borde-suave)', borderRadius: 10, padding: '10px 12px', fontSize: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span>
                   <b>{nombreDe(porId.get(a.repartidor_id))}</b> · {fechaCorta(a.fecha)} · {pesos(a.monto)}{' '}
-                  <span style={{ color: 'var(--gris)' }}>· {a.quien_dio === 'logistica' ? 'lo dio la logística' : 'lo diste vos'}{a.nota ? ` · ${a.nota}` : ''}</span>
+                  {a.nota ? <span style={{ color: 'var(--gris)' }}>· {a.nota}</span> : null}
                 </span>
                 <button className="enlace" aria-label="Borrar adelanto" onClick={() => borrarAdelanto(a.id)}>×</button>
               </div>
@@ -236,38 +304,32 @@ export function Liquidacion() {
         </section>
 
         <section className="tarjeta lateral">
-          <h2>Tarifas de {log?.nombre ?? 'la logística'} (lo que te pagan a vos)</h2>
-          <div className="form">
-            {editTarifas ? (
-              <>
-                <div className="fila-form" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                  {(['corto', 'largo', 'sabado'] as const).map((k) => (
-                    <label key={k} className="etiqueta">
-                      {k === 'sabado' ? 'Sábado' : k === 'corto' ? 'Corto' : 'Largo'}
-                      <input className="campo" inputMode="numeric" value={editTarifas[k]} onChange={(e) => setEditTarifas({ ...editTarifas, [k]: e.target.value })} />
-                    </label>
-                  ))}
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="boton" onClick={() => setEditTarifas(null)}>Cancelar</button>
-                  <button className="boton primario" onClick={guardarTarifasLogistica}>Guardar</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{ fontSize: 14 }}>
-                  Corto {pesos(log?.corto ?? 0)} · Largo {pesos(log?.largo ?? 0)} · Sábado {pesos(log?.sabado ?? 0)}
-                </div>
-                <button
-                  className="boton borde"
-                  onClick={() => setEditTarifas({ corto: String(log?.corto ?? ''), largo: String(log?.largo ?? ''), sabado: String(log?.sabado ?? '') })}
-                >
-                  Cambiar tarifas
-                </button>
-              </>
-            )}
-            <p style={{ fontSize: 12, color: 'var(--gris)', margin: 0 }}>Las tarifas de cada repartidor las carga cada uno desde la app, en "Mi plata".</p>
+          <h2>Colectas de la semana</h2>
+          <form className="form" onSubmit={registrarColecta}>
+            <select className="campo" aria-label="Repartidor de la colecta" value={colecta.repartidor} onChange={(e) => setColecta({ ...colecta, repartidor: e.target.value })} required>
+              <option value="">¿Quién la hizo?</option>
+              {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
+            </select>
+            <input className="campo" placeholder="Lugar (ej.: depósito Quilmes)" aria-label="Lugar" value={colecta.lugar} onChange={(e) => setColecta({ ...colecta, lugar: e.target.value })} required />
+            <div className="fila-form" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              <input className="campo" placeholder="Paquetes" aria-label="Cantidad de paquetes" inputMode="numeric" value={colecta.cantidad} onChange={(e) => setColecta({ ...colecta, cantidad: e.target.value })} />
+              <input className="campo" placeholder="$ monto" aria-label="Monto de la colecta" inputMode="numeric" value={colecta.monto} onChange={(e) => setColecta({ ...colecta, monto: e.target.value })} />
+              <input className="campo" type="date" aria-label="Fecha de la colecta" value={colecta.fecha} onChange={(e) => setColecta({ ...colecta, fecha: e.target.value })} />
+            </div>
+            <button className="boton primario">+ Registrar colecta</button>
+          </form>
+          <div className="relleno" style={{ display: 'grid', gap: 8 }}>
+            {(datos?.colectas ?? []).map((c) => (
+              <div key={c.id} style={{ border: '1px solid var(--borde-suave)', borderRadius: 10, padding: '8px 12px', fontSize: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span>
+                  <b>{nombreDe(porId.get(c.repartidor_id))}</b> · {fechaCorta(c.fecha)} · {c.lugar} · {c.cantidad} paq. · {pesos(c.monto)}
+                </span>
+                <button className="enlace" aria-label="Borrar colecta" onClick={() => borrarColecta(c.id)}>×</button>
+              </div>
+            ))}
+            {(datos?.colectas ?? []).length === 0 && <div className="vacio">Sin colectas esta semana</div>}
           </div>
+          <p style={{ fontSize: 12, color: 'var(--gris)', margin: 0 }}>Las que cargan ellos desde la app también aparecen acá.</p>
         </section>
       </div>
     </>

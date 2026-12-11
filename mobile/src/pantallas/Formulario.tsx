@@ -4,11 +4,12 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { Alert, Image, Text, View } from 'react-native';
 import { agregarACola, guardarFotoLocal } from '../lib/cola';
 import { actualizarCarga, traerLocalidades } from '../lib/datos';
-import { mensajeError } from '../lib/supabase';
+import { fotosYaCargadas, recordarFotos } from '../lib/huella';
+import { mensajeError, supabase } from '../lib/supabase';
 import { confirmarSiRepetido } from '../lib/repetidos';
 import { useSesion } from '../lib/sesion';
 import type { PropsDe } from '../navegacion';
-import { hoy, type Localidad } from '../shared';
+import { fechaCorta, hoy, type Localidad } from '../shared';
 import { CamposCarga, type ValoresCarga } from '../ui/CamposCarga';
 import { Boton, c } from '../ui/componentes';
 import { ConTeclado } from '../ui/Teclado';
@@ -30,15 +31,58 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
     nota: '',
   });
 
+  const [aviso, setAviso] = useState('');
+
   useEffect(() => {
     traerLocalidades().then(setZonas);
   }, []);
+
+  // Si la foto es solo del QR (sin dirección), buscamos el envío por código:
+  // si te lo asignaron, la dirección y la zona salen de ahí.
+  useEffect(() => {
+    if (!lectura?.codigo || lectura.direccion.trim()) return;
+    supabase
+      .from('cargas')
+      .select('direccion, localidad, partido, distancia')
+      .eq('codigo', lectura.codigo)
+      .limit(1)
+      .then(({ data }) => {
+        const c = data?.[0];
+        if (c?.direccion) {
+          setV((a) => ({ ...a, direccion: c.direccion, localidad: c.localidad, partido: c.partido, distancia: c.distancia }));
+          setAviso('Dirección tomada del envío asignado ✓');
+        } else {
+          setAviso('Solo se leyó el QR. Fijate si es corto o largo; la dirección la completa tu encargado.');
+        }
+      });
+  }, [lectura]);
 
   async function guardar() {
     if (!perfil) return;
     setGuardando(true);
     try {
       const fecha = hoy();
+      // ¿Es la misma foto que ya se cargó antes?
+      if (lectura?.huella) {
+        const vieja = (await fotosYaCargadas(perfil.id, [lectura.huella])).get(lectura.huella);
+        if (vieja) {
+          const seguir = await new Promise<boolean>((ok) =>
+            Alert.alert(
+              'Esta foto ya la cargaste',
+              `El ${fechaCorta(vieja.fecha.slice(0, 10))}${vieja.direccion ? `, ${vieja.direccion}` : ''}.`,
+              [
+                { text: 'Descartar', style: 'cancel', onPress: () => ok(false) },
+                { text: 'Guardar igual', onPress: () => ok(true) },
+              ],
+              { cancelable: false },
+            ),
+          );
+          if (!seguir) {
+            navigation.goBack();
+            return;
+          }
+        }
+      }
       const decision = await confirmarSiRepetido(perfil.id, { codigo: lectura?.codigo ?? null, direccion: v.direccion, fecha_retiro: fecha });
       if (decision.tipo === 'descartar') {
         navigation.goBack();
@@ -72,9 +116,11 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
           fecha_retiro: fecha,
           fecha_entrega: v.estado === 'entregado' ? fecha : null,
           foto_local,
+          foto_hash: lectura?.huella ?? null,
           creado_en: new Date().toISOString(),
         },
       ]);
+      await recordarFotos([{ hash: lectura?.huella, direccion: v.direccion }]);
       navigation.goBack(); // vuelve a la cámara (o a donde estaba) para cargar el siguiente
     } finally {
       setGuardando(false);
@@ -92,11 +138,12 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
                 {lectura.codigo ? `Código ${lectura.codigo}` : 'Sin QR'}
                 {lectura.motivo ? ` · ${lectura.motivo}` : ''}
               </Text>
+              {aviso ? <Text style={{ color: '#FFD58A', fontSize: 12, marginTop: 2 }}>{aviso}</Text> : null}
             </View>
           </View>
         )}
         <CamposCarga v={v} set={(cambios) => setV((a) => ({ ...a, ...cambios }))} zonas={zonas} />
-        <Boton texto="Guardar" onPress={guardar} cargando={guardando} deshabilitado={!v.direccion.trim()} />
+        <Boton texto="Guardar" onPress={guardar} cargando={guardando} deshabilitado={!v.direccion.trim() && !lectura?.codigo} />
         <Text style={{ fontSize: 12, color: c.gris, textAlign: 'center' }}>Se guarda con fecha, hora y tu usuario. Sin señal, se sube después.</Text>
     </ConTeclado>
   );

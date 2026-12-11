@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Image, Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConTeclado } from '../ui/Teclado';
+import { fotosYaCargadas, recordarFotos } from '../lib/huella';
 import { agregarACola, guardarFotoLocal, leerCola } from '../lib/cola';
 import { actualizarCarga, cargasParaComparar, traerLocalidades } from '../lib/datos';
 import { leerFoto, type Lectura } from '../lib/lector';
 import { useSesion } from '../lib/sesion';
 import { mensajeError, supabase } from '../lib/supabase';
 import type { PropsDe } from '../navegacion';
-import { claveDireccion, ETIQUETA_TIPO, hoy, type Carga, type Localidad } from '../shared';
+import { claveDireccion, ETIQUETA_TIPO, fechaCorta, hoy, type Carga, type Localidad } from '../shared';
 import { CamposCarga, type ValoresCarga } from '../ui/CamposCarga';
 import { Boton, Pildora, Tarjeta, c, s } from '../ui/componentes';
 
@@ -86,19 +87,35 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
     } catch {
       // sin señal
     }
-    yaCargadas = [...yaCargadas, ...(await leerCola())];
+    const cola = await leerCola();
+    yaCargadas = [...yaCargadas, ...cola];
+    // Fotos repetidas: misma foto (misma huella) ya cargada antes o elegida dos veces ahora.
+    const huellas = leidas.map((l) => l.huella).filter((x): x is string => Boolean(x));
+    const fotosViejas = await fotosYaCargadas(perfil.id, huellas);
+    for (const c of cola) if (c.foto_hash) fotosViejas.set(c.foto_hash, { fecha: c.creado_en, direccion: c.direccion });
+    const huellasEnLista = new Set(filas.map((f) => f.lectura.huella).filter(Boolean));
     const codigosVistos = new Set(yaCargadas.map((c) => c.codigo).filter(Boolean));
 
     const nuevas: Fila[] = leidas.map((l) => {
       let estado: EstadoFila = l.revisar ? 'revisar' : 'ok';
       let motivo = l.motivo;
       const asignada = l.codigo ? asignadas.get(l.codigo) : undefined;
-      if (asignada && !codigosVistos.has(l.codigo as string)) {
+      const fotoVieja = l.huella ? fotosViejas.get(l.huella) : undefined;
+      if (l.huella && huellasEnLista.has(l.huella)) {
+        estado = 'repetida';
+        motivo = 'Elegiste esta misma foto dos veces';
+      } else if (fotoVieja) {
+        estado = 'repetida';
+        motivo = `Esta foto ya la cargaste el ${fechaCorta(fotoVieja.fecha.slice(0, 10))}${fotoVieja.direccion ? ` (${fotoVieja.direccion})` : ''}`;
+      } else if (asignada && !codigosVistos.has(l.codigo as string)) {
         estado = 'asignada';
         motivo = 'Envío asignado: se marca como entregado';
       } else if (l.codigo && codigosVistos.has(l.codigo)) {
         estado = 'repetida';
         motivo = 'Mismo código que otra ya cargada';
+      } else if (l.codigo && !l.direccion.trim()) {
+        estado = 'revisar';
+        motivo = 'Solo se leyó el QR: fijate si es corto o largo';
       } else if (!l.codigo) {
         const clave = claveDireccion(l.direccion);
         if (clave && yaCargadas.some((y) => !y.codigo && claveDireccion(y.direccion) === clave)) {
@@ -107,7 +124,18 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
         }
       }
       if (l.codigo) codigosVistos.add(l.codigo);
-      return { key: randomUUID(), lectura: l, v: valoresDe(l), estado, motivo, asignada: estado === 'asignada' ? asignada : undefined };
+      if (l.huella) huellasEnLista.add(l.huella);
+      // Si es un envío asignado, la dirección y la zona salen del listado aunque la foto sea solo del QR.
+      const v = valoresDe(l);
+      if (estado === 'asignada' && asignada) {
+        Object.assign(v, {
+          direccion: asignada.direccion || v.direccion,
+          localidad: asignada.localidad || v.localidad,
+          partido: asignada.partido || v.partido,
+          distancia: asignada.distancia,
+        });
+      }
+      return { key: randomUUID(), lectura: l, v, estado, motivo, asignada: estado === 'asignada' ? asignada : undefined };
     });
     setFilas((a) => [...a, ...nuevas]);
   }
@@ -128,9 +156,10 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
 
   async function guardarTodas() {
     if (!perfil || aGuardar.length === 0) return;
-    const faltan = aGuardar.filter((f) => !f.v.direccion.trim()).length;
+    // Sin dirección se puede guardar si tiene el código del QR (la dirección la completa el admin con el listado).
+    const faltan = aGuardar.filter((f) => !f.v.direccion.trim() && !f.lectura.codigo && !f.asignada).length;
     if (faltan > 0) {
-      Alert.alert('Faltan direcciones', `${faltan} ${faltan === 1 ? 'foto no tiene' : 'fotos no tienen'} dirección. Tocalas para completarlas.`);
+      Alert.alert('Faltan datos', `${faltan} ${faltan === 1 ? 'foto no tiene' : 'fotos no tienen'} ni dirección ni código. Tocalas para completarlas.`);
       return;
     }
     setGuardando(true);
@@ -161,10 +190,12 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
           fecha_retiro: fecha,
           fecha_entrega: f.v.estado === 'entregado' ? fecha : null,
           foto_local: await guardarFotoLocal(f.lectura.fotoUri, client_id),
+          foto_hash: f.lectura.huella,
           creado_en: new Date(ahora + i).toISOString(),
         });
       }
       if (items.length) await agregarACola(items);
+      await recordarFotos(aGuardar.map((f) => ({ hash: f.lectura.huella, direccion: f.v.direccion || f.asignada?.direccion || '' })));
       if (fallaron.length) {
         Alert.alert('Algunos envíos asignados no se actualizaron', `${fallaron.join('\n')}\n\nMarcalos desde Pendientes cuando tengas señal.`);
       }
@@ -242,7 +273,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
               <Image source={{ uri: f.lectura.fotoUri }} style={{ width: 44, height: 44, borderRadius: 8, backgroundColor: '#DDE2E9' }} />
               <View style={{ flex: 1 }}>
                 <Text style={s.filaTitulo} numberOfLines={1}>
-                  {f.v.direccion || 'No se leyó la dirección'}
+                  {f.v.direccion || (f.lectura.codigo ? `Solo QR · ${f.lectura.codigo}` : 'No se leyó la dirección')}
                   {f.v.localidad ? `, ${f.v.localidad}` : ''}
                 </Text>
                 <Text style={s.filaSub} numberOfLines={1}>

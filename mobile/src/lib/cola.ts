@@ -22,6 +22,8 @@ export interface CargaLocal {
   fecha_entrega: string | null;
   nota: string;
   foto_local: string | null;
+  /** huella (md5) de la foto original, para detectar la misma foto dos veces */
+  foto_hash?: string | null;
   creado_en: string;
   error?: string;
 }
@@ -102,7 +104,12 @@ async function subirUna(c: CargaLocal): Promise<void> {
     }
   }
   const { foto_local: _f, error: _e, ...fila } = c;
-  const { error } = await supabase.from('cargas').upsert({ ...fila, foto_path }, { onConflict: 'client_id', ignoreDuplicates: true });
+  let { error } = await supabase.from('cargas').upsert({ ...fila, foto_path }, { onConflict: 'client_id', ignoreDuplicates: true });
+  if (error && /foto_hash/.test(error.message ?? '')) {
+    // La base todavía no tiene la columna de la huella (falta correr 005): se sube sin ella.
+    const { foto_hash: _h, ...sinHuella } = fila;
+    ({ error } = await supabase.from('cargas').upsert({ ...sinHuella, foto_path }, { onConflict: 'client_id', ignoreDuplicates: true }));
+  }
   if (error) throw error;
   if (c.foto_local) {
     try {

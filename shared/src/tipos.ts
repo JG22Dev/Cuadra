@@ -41,6 +41,7 @@ export interface Carga {
   intentos: number;
   nota: string;
   foto_path: string | null;
+  foto_hash?: string | null;
   lat: number | null;
   lng: number | null;
   creado_en: string;

@@ -35,14 +35,13 @@ export async function tarifasDeTodos(): Promise<Map<string, Tarifas>> {
   return new Map(filas.map((f) => [f.repartidor_id, { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado) }]));
 }
 
-export async function tarifasLogistica(): Promise<Tarifas & { nombre: string }> {
-  const { data } = await supabase.from('tarifas_logistica').select('*').eq('id', 1).maybeSingle();
-  return {
-    nombre: data?.nombre ?? 'Logística',
-    corto: Number(data?.corto ?? 0),
-    largo: Number(data?.largo ?? 0),
-    sabado: Number(data?.sabado ?? 0),
-  };
+/** Tarifas que fijó el admin para cada repartidor (lo que él les paga). Si falta la tabla (005), devuelve vacío. */
+export async function tarifasAdmin(): Promise<Map<string, Tarifas>> {
+  const { data, error } = await supabase.from('tarifas_admin').select('*');
+  if (error) return new Map();
+  return new Map(
+    ((data as (Tarifas & { repartidor_id: string })[]) ?? []).map((f) => [f.repartidor_id, { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado) }]),
+  );
 }
 
 /** Carga datos y los recarga cuando cambian las dependencias. */
