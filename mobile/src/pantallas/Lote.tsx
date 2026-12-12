@@ -5,7 +5,8 @@ import { Alert, FlatList, Image, Modal, Pressable, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConTeclado } from '../ui/Teclado';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
-import { ParaQuien, destinoInicial } from '../ui/ParaQuien';
+import { ParaQuien, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
+import { aplicarCotejo, cargasPorCodigos, diferenciasCon, type DecisionCotejo } from '../lib/cotejo';
 import { agregarACola, guardarFotoLocal, leerCola } from '../lib/cola';
 import { actualizarCarga, cargasParaComparar, traerLocalidades } from '../lib/datos';
 import { leerFoto, type Lectura } from '../lib/lector';
@@ -16,7 +17,7 @@ import { claveDireccion, ETIQUETA_TIPO, fechaCorta, hoy, type Carga, type Locali
 import { CamposCarga, type ValoresCarga } from '../ui/CamposCarga';
 import { Boton, Pildora, Tarjeta, c, s } from '../ui/componentes';
 
-type EstadoFila = 'ok' | 'revisar' | 'repetida' | 'asignada';
+type EstadoFila = 'ok' | 'revisar' | 'repetida' | 'asignada' | 'cotejar';
 
 interface Fila {
   key: string;
@@ -25,6 +26,8 @@ interface Fila {
   estado: EstadoFila;
   motivo: string;
   asignada?: Carga; // envío que te asignaron: se actualiza ese en vez de crear otro
+  existente?: Carga; // (admin) ya lo cargó un repartidor: se compara, no se crea otro
+  decision?: DecisionCotejo;
 }
 
 function valoresDe(l: Lectura): ValoresCarga {
@@ -42,6 +45,12 @@ function valoresDe(l: Lectura): ValoresCarga {
 
 export function Lote({ navigation }: PropsDe<'Lote'>) {
   const { perfil } = useSesion();
+  const esAdmin = perfil?.rol === 'admin';
+  const equipo = useEquipo();
+  const nombreDeId = (id: string) => {
+    const p = equipo.find((x) => x.id === id);
+    return p ? nombreCorto(p) : 'otro';
+  };
   const [zonas, setZonas] = useState<Localidad[]>([]);
   const [filas, setFilas] = useState<Fila[]>([]);
   // Admin: para quién son estas fotos (por defecto, para él mismo).
@@ -77,7 +86,12 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
     const codigos = leidas.map((l) => l.codigo).filter((x): x is string => Boolean(x));
     let yaCargadas: { codigo: string | null; direccion: string }[] = [];
     let asignadas = new Map<string, Carga>();
+    let deOtros = new Map<string, Carga>();
     try {
+      if (perfil.rol === 'admin') {
+        deOtros = await cargasPorCodigos(codigos);
+        for (const [k, c] of deOtros) if (c.repartidor_id === perfil.id) deOtros.delete(k);
+      }
       const [delDia, porCodigo] = await Promise.all([
         cargasParaComparar(perfil.id, null, fecha),
         codigos.length ? supabase.from('cargas').select('codigo, direccion').in('codigo', codigos) : Promise.resolve({ data: [] }),
@@ -111,6 +125,10 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
       } else if (fotoVieja) {
         estado = 'repetida';
         motivo = `Esta foto ya la cargaste el ${fechaCorta(fotoVieja.fecha.slice(0, 10))}${fotoVieja.direccion ? ` (${fotoVieja.direccion})` : ''}`;
+      } else if (l.codigo && deOtros.has(l.codigo) && !huellasEnLista.has(`cod:${l.codigo}`)) {
+        estado = 'cotejar';
+        motivo = `Ya lo cargó ${nombreDeId((deOtros.get(l.codigo) as Carga).repartidor_id)}`;
+        huellasEnLista.add(`cod:${l.codigo}`);
       } else if (asignada && !codigosVistos.has(l.codigo as string)) {
         estado = 'asignada';
         motivo = 'Envío asignado: se marca como entregado';
@@ -139,27 +157,37 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
           distancia: asignada.distancia,
         });
       }
+      if (estado === 'cotejar') {
+        const existente = deOtros.get(l.codigo as string) as Carga;
+        // Lo que no se leyó de la foto (solo QR) lo completa con lo que ya estaba cargado.
+        if (!v.direccion.trim()) Object.assign(v, { direccion: existente.direccion, localidad: existente.localidad, partido: existente.partido, distancia: existente.distancia });
+        const sinDiferencias = diferenciasCon(existente, v).length === 0;
+        return { key: randomUUID(), lectura: l, v, estado, motivo, existente, decision: sinDiferencias ? ('aprobar' as const) : ('despues' as const) };
+      }
       return { key: randomUUID(), lectura: l, v, estado, motivo, asignada: estado === 'asignada' ? asignada : undefined };
     });
     setFilas((a) => [...a, ...nuevas]);
   }
 
   const resumen = useMemo(() => {
-    const r = { ok: 0, revisar: 0, repetida: 0, asignada: 0, flex: 0, particular: 0 };
+    const r = { ok: 0, revisar: 0, repetida: 0, asignada: 0, cotejar: 0, distintas: 0, flex: 0, particular: 0 };
     for (const f of filas) {
       r[f.estado]++;
-      if (f.estado !== 'repetida') {
+      if (f.estado === 'cotejar' && f.existente && diferenciasCon(f.existente, f.v).length > 0) r.distintas++;
+      if (f.estado !== 'repetida' && f.estado !== 'cotejar') {
         if (f.v.tipo === 'particular') r.particular++;
         else r.flex++;
       }
     }
     return r;
   }, [filas]);
-  const aGuardar = filas.filter((f) => f.estado !== 'repetida');
-  const visibles = filtro === 'todas' ? filas : filas.filter((f) => f.estado === 'revisar' || f.estado === 'repetida');
+  const aGuardar = filas.filter((f) => f.estado !== 'repetida' && f.estado !== 'cotejar');
+  const cotejos = filas.filter((f) => f.estado === 'cotejar' && f.decision !== 'despues');
+  const visiblesRevisar = filas.filter((f) => f.estado === 'revisar' || f.estado === 'repetida' || (f.estado === 'cotejar' && f.decision === 'despues')).length;
+  const visibles = filtro === 'todas' ? filas : filas.filter((f) => f.estado === 'revisar' || f.estado === 'repetida' || (f.estado === 'cotejar' && f.decision === 'despues'));
 
   async function guardarTodas() {
-    if (!perfil || aGuardar.length === 0) return;
+    if (!perfil || aGuardar.length + cotejos.length === 0) return;
     // Sin dirección se puede guardar si tiene el código del QR (la dirección la completa el admin con el listado).
     const faltan = aGuardar.filter((f) => !f.v.direccion.trim() && !f.lectura.codigo && !f.asignada).length;
     if (faltan > 0) {
@@ -184,6 +212,14 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
           fallaron.push(`${a.direccion}: ${mensajeError(e)}`);
         }
       }
+      // (admin) lo que ya cargó un repartidor: se aprueba o se corrige, nunca se duplica.
+      for (const f of cotejos) {
+        try {
+          await aplicarCotejo(f.existente as Carga, f.v, f.decision as DecisionCotejo, perfil.id);
+        } catch (e) {
+          fallaron.push(`${f.v.direccion || f.lectura.codigo}: ${mensajeError(e)}`);
+        }
+      }
       for (const [i, f] of aGuardar.filter((x) => !x.asignada).entries()) {
         const client_id = randomUUID();
         items.push({
@@ -203,7 +239,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
       if (items.length) await agregarACola(items);
       await recordarFotos(aGuardar.map((f) => ({ hash: f.lectura.huella, direccion: f.v.direccion || f.asignada?.direccion || '' })));
       if (fallaron.length) {
-        Alert.alert('Algunos envíos asignados no se actualizaron', `${fallaron.join('\n')}\n\nMarcalos desde Pendientes cuando tengas señal.`);
+        Alert.alert('Algunos envíos no se actualizaron', `${fallaron.join('\n')}\n\nProbá de nuevo cuando tengas señal.`);
       }
       navigation.goBack();
     } finally {
@@ -251,6 +287,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
                   ['Revisar', resumen.revisar, '#FFD58A'],
                   ['Repetidas', resumen.repetida, '#FFB3AB'],
                   ...(resumen.asignada ? [['Asignados', resumen.asignada, '#9FC2FF']] : []),
+                  ...(resumen.cotejar ? [['Ya cargados', resumen.cotejar, '#C7B8FF']] : []),
                 ].map(([t, n, col]) => (
                   <View key={String(t)} style={{ flex: 1, backgroundColor: c.oscuro2, borderRadius: 8, padding: 8 }}>
                     <Text style={{ color: String(col), fontSize: 12 }}>{t}</Text>
@@ -267,7 +304,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
                   style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, justifyContent: 'center', backgroundColor: filtro === f ? c.oscuro : '#fff', borderWidth: filtro === f ? 0 : 1, borderColor: '#D5DAE1' }}
                 >
                   <Text style={{ color: filtro === f ? '#fff' : c.ambar, fontSize: 13 }}>
-                    {f === 'todas' ? `Todas ${filas.length}` : `Para revisar ${resumen.revisar + resumen.repetida}`}
+                    {f === 'todas' ? `Todas ${filas.length}` : `Para revisar ${visiblesRevisar}`}
                   </Text>
                 </Pressable>
               ))}
@@ -284,11 +321,17 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
                   {f.v.localidad ? `, ${f.v.localidad}` : ''}
                 </Text>
                 <Text style={s.filaSub} numberOfLines={1}>
-                  {f.estado === 'ok' ? `${ETIQUETA_TIPO[f.v.tipo]} · ${f.v.partido || '—'}` : f.motivo}
+                  {f.estado === 'ok'
+                    ? `${ETIQUETA_TIPO[f.v.tipo]} · ${f.v.partido || '—'}`
+                    : f.estado === 'cotejar' && f.existente
+                      ? `${f.motivo} · ${textoCotejo(f)}`
+                      : f.motivo}
                 </Text>
               </View>
               {f.estado === 'ok' ? (
                 f.v.distancia === 'corto' ? <Pildora texto="Corto" color={c.azul} fondo={c.azulSuave} /> : <Pildora texto="Largo" color={c.naranja} fondo={c.naranjaSuave} />
+              ) : f.estado === 'cotejar' ? (
+                <PildoraCotejo f={f} />
               ) : f.estado === 'asignada' ? (
                 <Pildora texto="Asignado" color={c.verde} fondo={c.verdeSuave} />
               ) : f.estado === 'revisar' ? (
@@ -309,12 +352,20 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
       />
       <View style={{ padding: 16, paddingBottom: 20, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: c.borde, gap: 6 }}>
         <Boton
-          texto={`Guardar ${aGuardar.length} ${aGuardar.length === 1 ? 'entrega' : 'entregas'}`}
+          texto={
+            cotejos.length && !aGuardar.length
+              ? `Guardar ${cotejos.length} ${cotejos.length === 1 ? 'revisión' : 'revisiones'}`
+              : `Guardar ${aGuardar.length} ${aGuardar.length === 1 ? 'entrega' : 'entregas'}${cotejos.length ? ` y ${cotejos.length} revisiones` : ''}`
+          }
           onPress={guardarTodas}
           cargando={guardando}
-          deshabilitado={Boolean(progreso) || aGuardar.length === 0}
+          deshabilitado={Boolean(progreso) || aGuardar.length + cotejos.length === 0}
         />
-        <Text style={{ fontSize: 11, color: c.gris, textAlign: 'center' }}>Las repetidas no se guardan. Tocá una fila para corregirla.</Text>
+        <Text style={{ fontSize: 11, color: c.gris, textAlign: 'center' }}>
+          {esAdmin && resumen.cotejar
+            ? 'Las ya cargadas no se duplican: se aprueban o se corrigen. Tocá una para decidir.'
+            : 'Las repetidas no se guardan. Tocá una fila para corregirla.'}
+        </Text>
       </View>
 
       <Modal visible={Boolean(editando)} animationType="slide" onRequestClose={() => setEditando(null)} navigationBarTranslucent statusBarTranslucent>
@@ -322,6 +373,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
           <EditarFila
             fila={editando}
             zonas={zonas}
+            nombreDe={nombreDeId}
             onCerrar={() => setEditando(null)}
             onGuardar={(f) => {
               setFilas((a) => a.map((x) => (x.key === f.key ? f : x)));
@@ -344,9 +396,11 @@ function EditarFila({
   onCerrar,
   onGuardar,
   onQuitar,
+  nombreDe,
 }: {
   fila: Fila;
   zonas: Localidad[];
+  nombreDe: (id: string) => string;
   onCerrar: () => void;
   onGuardar: (f: Fila) => void;
   onQuitar: () => void;
@@ -356,15 +410,72 @@ function EditarFila({
     <SafeAreaView style={s.pantalla}>
       <ConTeclado>
         <Image source={{ uri: fila.lectura.fotoUri }} style={{ width: '100%', height: 260, borderRadius: 12, backgroundColor: '#DDE2E9' }} resizeMode="contain" />
+        {fila.estado === 'cotejar' && fila.existente && (
+          <Cotejo fila={{ ...fila, v }} nombre={nombreDe(fila.existente.repartidor_id)} onDecidir={(decision) => onGuardar({ ...fila, v, decision })} />
+        )}
         {fila.estado === 'repetida' && <Text style={{ color: c.rojo }}>{fila.motivo}. Si igual es otro paquete, guardala y deja de estar marcada.</Text>}
         <CamposCarga v={v} set={(cambios) => setV((a) => ({ ...a, ...cambios }))} zonas={zonas} />
         <Boton
           texto="Listo"
-          onPress={() => onGuardar({ ...fila, v, estado: v.direccion.trim() && v.localidad.trim() ? 'ok' : 'revisar', motivo: v.direccion.trim() ? '' : 'Falta la dirección' })}
+          onPress={() =>
+            onGuardar(
+              fila.estado === 'cotejar'
+                ? { ...fila, v }
+                : { ...fila, v, estado: v.direccion.trim() && v.localidad.trim() ? 'ok' : 'revisar', motivo: v.direccion.trim() ? '' : 'Falta la dirección' },
+            )
+          }
         />
         <Boton texto="Quitar esta foto" tipo="peligro" onPress={onQuitar} />
         <Boton texto="Cancelar" tipo="secundario" onPress={onCerrar} />
       </ConTeclado>
     </SafeAreaView>
+  );
+}
+
+function textoCotejo(f: Fila): string {
+  const d = diferenciasCon(f.existente as Carga, f.v);
+  if (f.decision === 'corregir') return 'se corrige con tu foto';
+  if (d.length === 0) return 'coincide ✓';
+  if (f.decision === 'aprobar') return 'se deja como lo cargó';
+  return `${d.length} ${d.length === 1 ? 'diferencia' : 'diferencias'}: tocá para decidir`;
+}
+
+function PildoraCotejo({ f }: { f: Fila }) {
+  const distinta = diferenciasCon(f.existente as Carga, f.v).length > 0;
+  if (f.decision === 'corregir') return <Pildora texto="Corregir" color={c.azul} fondo={c.azulSuave} />;
+  if (!distinta) return <Pildora texto="Coincide" color={c.verde} fondo={c.verdeSuave} />;
+  if (f.decision === 'aprobar') return <Pildora texto="Aprobado" color={c.verde} fondo={c.verdeSuave} />;
+  return <Pildora texto="Distinto" color={c.ambar} fondo={c.ambarSuave} />;
+}
+
+/** (Admin) Lado a lado: lo que cargó el repartidor y lo que dice tu foto. */
+function Cotejo({ fila, nombre, onDecidir }: { fila: Fila; nombre: string; onDecidir: (d: DecisionCotejo) => void }) {
+  const e = fila.existente as Carga;
+  const d = diferenciasCon(e, fila.v);
+  return (
+    <View style={{ backgroundColor: '#fff', borderRadius: 12, padding: 12, gap: 8, borderWidth: 1, borderColor: d.length ? '#F2DDB0' : '#BFE3CC' }}>
+      <Text style={{ fontWeight: '700', color: c.grisOscuro }}>
+        Ya lo cargó {nombre} el {fechaCorta(e.fecha_retiro)}
+      </Text>
+      {d.length === 0 ? (
+        <Text style={{ color: c.verde }}>Coincide con tu foto ✓ No se crea otro envío.</Text>
+      ) : (
+        <>
+          <Text style={{ fontSize: 13, color: c.gris }}>Lo que cargó {nombre} → lo que dice tu foto:</Text>
+          {d.map((x) => (
+            <Text key={x.campo} style={{ fontSize: 14 }}>
+              <Text style={{ fontWeight: '700' }}>{x.etiqueta}: </Text>
+              <Text style={{ color: c.rojo, textDecorationLine: 'line-through' }}>{x.cargado}</Text>
+              <Text> → </Text>
+              <Text style={{ color: c.verde, fontWeight: '700' }}>{x.correcto}</Text>
+            </Text>
+          ))}
+          <Text style={{ fontSize: 12, color: c.gris }}>Si tu foto se leyó mal, corregí los datos de abajo antes de decidir.</Text>
+          <Boton texto="Corregir con mi foto" onPress={() => onDecidir('corregir')} />
+        </>
+      )}
+      <Boton texto={d.length ? `Lo de ${nombre} está bien` : 'Aprobar'} tipo="secundario" onPress={() => onDecidir('aprobar')} />
+      {d.length > 0 && <Boton texto="Decidir después" tipo="secundario" onPress={() => onDecidir('despues')} />}
+    </View>
   );
 }

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buscarDireccion,
+  cambiosParaCorregir,
+  compararCarga,
+  estaBien,
   buscarRepetidos,
   buscarZona,
   codigoDesdeQr,
@@ -144,5 +147,33 @@ describe('extras en la liquidación', () => {
     expect(l.importeColectas).toBe(5000);
     expect(l.colectas).toBe(1);
     expect(l.aPagar).toBe(6000);
+  });
+});
+
+describe('revisión de cargas', () => {
+  const base = {
+    id: 'x', client_id: 'x', repartidor_id: 'r', codigo: '1', direccion: 'Av. Mitre 1450', localidad: 'Wilde', partido: 'Avellaneda',
+    tipo: 'flex', distancia: 'corto', distancia_cambiada: false, estado: 'entregado', fecha_retiro: '2026-12-12', fecha_entrega: null,
+    intentos: 1, nota: '', foto_path: null, lat: null, lng: null, creado_en: '',
+  } as Carga;
+  it('si todo coincide está bien', () => {
+    const d = compararCarga(base, { direccion: 'AV MITRE 1450', localidad: 'Wilde', partido: 'Avellaneda', distancia: 'corto', tipo: 'flex', estado: 'entregado' });
+    expect(d).toEqual([]);
+  });
+  it('marca corto/largo, zona y dirección distintos y arma la corrección', () => {
+    const ref = { direccion: 'Calle 844 2210', localidad: 'San Francisco Solano', partido: 'Quilmes', distancia: 'largo' as const };
+    const d = compararCarga(base, ref);
+    expect(d.map((x) => x.campo)).toEqual(['distancia', 'zona', 'direccion']);
+    expect(estaBien(d)).toBe(false);
+    expect(cambiosParaCorregir(d, ref)).toEqual({ distancia: 'largo', distancia_cambiada: false, localidad: 'San Francisco Solano', partido: 'Quilmes', direccion: 'Calle 844 2210' });
+  });
+  it('el estado distinto solo avisa; XL no es error; vacío no se compara', () => {
+    const d = compararCarga({ ...base, tipo: 'xl', estado: 'ausente' }, { tipo: 'flex', estado: 'entregado', direccion: '' });
+    expect(d.map((x) => x.campo)).toEqual(['estado']);
+    expect(estaBien(d)).toBe(true);
+  });
+  it('carga solo con QR: falta la dirección', () => {
+    const d = compararCarga({ ...base, direccion: '' }, { direccion: 'Brown 2200' });
+    expect(d[0].campo).toBe('direccion');
   });
 });

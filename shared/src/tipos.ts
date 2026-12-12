@@ -42,6 +42,9 @@ export interface Carga {
   nota: string;
   foto_path: string | null;
   foto_hash?: string | null;
+  /** cuándo el admin la revisó y la dio por buena (null = sin revisar) */
+  revisado_en?: string | null;
+  revisado_por?: string | null;
   lat: number | null;
   lng: number | null;
   creado_en: string;

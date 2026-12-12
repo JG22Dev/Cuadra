@@ -3,6 +3,7 @@ import { HashRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { ProveedorSesion, useSesion } from './lib/sesion';
 import { configurado, mensajeError } from './lib/supabase';
 import { Asignar } from './paginas/Asignar';
+import { Revisar } from './paginas/Revisar';
 import { Cierre } from './paginas/Cierre';
 import { Graficos } from './paginas/Graficos';
 import { Liquidacion } from './paginas/Liquidacion';
@@ -59,6 +60,7 @@ const SECCIONES = [
   ['/repartidores', 'Repartidores'],
   ['/zonas', 'Zonas corto / largo'],
   ['/liquidacion', 'Liquidación semanal'],
+  ['/revisar', 'Revisar cargas'],
   ['/cierre', 'Cierre del día'],
   ['/mapa', 'Mapa'],
   ['/graficos', 'Gráficos'],
@@ -110,6 +112,7 @@ function Interior() {
           <Route path="/repartidores" element={<Repartidores />} />
           <Route path="/zonas" element={<Zonas />} />
           <Route path="/liquidacion" element={<Liquidacion />} />
+          <Route path="/revisar" element={<Revisar />} />
           <Route path="/cierre" element={<Cierre />} />
           <Route path="/mapa" element={<Mapa />} />
           <Route path="/graficos" element={<Graficos />} />

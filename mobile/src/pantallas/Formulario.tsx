@@ -5,7 +5,8 @@ import { Alert, Image, Text, View } from 'react-native';
 import { agregarACola, guardarFotoLocal } from '../lib/cola';
 import { actualizarCarga, traerLocalidades } from '../lib/datos';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
-import { ParaQuien, destinoInicial } from '../ui/ParaQuien';
+import { ParaQuien, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
+import { aplicarCotejo, cargasPorCodigos, diferenciasCon, preguntarCotejo } from '../lib/cotejo';
 import { mensajeError, supabase } from '../lib/supabase';
 import { confirmarSiRepetido } from '../lib/repetidos';
 import { useSesion } from '../lib/sesion';
@@ -18,6 +19,7 @@ import { ConTeclado } from '../ui/Teclado';
 export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
   const lectura = route.params?.lectura;
   const { perfil } = useSesion();
+  const equipo = useEquipo();
   const encabezado = useHeaderHeight();
   const [zonas, setZonas] = useState<Localidad[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -85,6 +87,29 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
             navigation.goBack();
             return;
           }
+        }
+      }
+      // (Admin) Si ya lo cargó un repartidor, no se duplica: se compara y decidís.
+      if (perfil.rol === 'admin' && lectura?.codigo) {
+        let existente;
+        try {
+          existente = (await cargasPorCodigos([lectura.codigo])).get(lectura.codigo);
+        } catch {
+          // sin señal: sigue como siempre
+        }
+        if (existente && existente.repartidor_id !== perfil.id) {
+          const p = equipo.find((x) => x.id === existente.repartidor_id);
+          const nombre = p ? nombreCorto(p) : 'otro repartidor';
+          const elegida = await preguntarCotejo(nombre, diferenciasCon(existente, v));
+          if (elegida === 'cancelar') return;
+          try {
+            await aplicarCotejo(existente, v, elegida, perfil.id);
+            Alert.alert('Listo', elegida === 'corregir' ? 'Corregido con tu foto ✓' : 'Aprobado ✓');
+            navigation.goBack();
+          } catch (e) {
+            Alert.alert('No se pudo guardar', mensajeError(e));
+          }
+          return;
         }
       }
       const decision = await confirmarSiRepetido(perfil.id, { codigo: lectura?.codigo ?? null, direccion: v.direccion, fecha_retiro: fecha });
