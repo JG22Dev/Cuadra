@@ -130,3 +130,19 @@ describe('cuentas', () => {
     expect(extraerCodigos('44000000001;44000000002\n44000000001 hola 12')).toEqual(['44000000001', '44000000002']);
   });
 });
+
+describe('extras en la liquidación', () => {
+  it('solo suma los extras que el admin marcó como suyos', async () => {
+    const { liquidar } = await import('../src');
+    const cargas = [{ distancia: 'corto' as const, estado: 'entregado' as const, fecha_retiro: '2026-12-07' }];
+    const t = { corto: 1000, largo: 2000, sabado: 1500 };
+    const l = liquidar(cargas, t, [
+      { monto: 5000, lo_pago_yo: true },
+      { monto: 3000, lo_pago_yo: false },
+      { monto: 700, lo_pago_yo: null },
+    ]);
+    expect(l.importeColectas).toBe(5000);
+    expect(l.colectas).toBe(1);
+    expect(l.aPagar).toBe(6000);
+  });
+});

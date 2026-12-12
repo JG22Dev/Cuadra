@@ -10,6 +10,7 @@ import type { Rutas } from './navegacion';
 import { CambiarPassword } from './pantallas/CambiarPassword';
 import { Cargar } from './pantallas/Cargar';
 import { EditarCarga } from './pantallas/EditarCarga';
+import { Equipo } from './pantallas/Equipo';
 import { Escanear } from './pantallas/Escanear';
 import { Formulario } from './pantallas/Formulario';
 import { Hoy } from './pantallas/Hoy';
@@ -26,9 +27,10 @@ import { Icono, type NombreIcono } from './ui/Icono';
 const Pila = createNativeStackNavigator<Rutas>();
 const Tabs = createBottomTabNavigator();
 
-const iconos: Record<string, NombreIcono> = { Hoy: 'inicio', Cargar: 'escanear', Viajes: 'lista', Plata: 'plata' };
+const iconos: Record<string, NombreIcono> = { Hoy: 'inicio', Cargar: 'escanear', Viajes: 'lista', Plata: 'plata', Equipo: 'camion' };
 
 function Pestanas() {
+  const { perfil } = useSesion();
   return (
     <Tabs.Navigator
       screenOptions={({ route }) => ({
@@ -44,6 +46,7 @@ function Pestanas() {
       <Tabs.Screen name="Cargar" component={Cargar} options={{ title: 'Anotar' }} />
       <Tabs.Screen name="Viajes" component={Viajes} />
       <Tabs.Screen name="Plata" component={Plata} />
+      {perfil?.rol === 'admin' && <Tabs.Screen name="Equipo" component={Equipo} />}
     </Tabs.Navigator>
   );
 }

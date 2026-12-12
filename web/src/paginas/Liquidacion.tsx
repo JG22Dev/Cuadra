@@ -12,7 +12,7 @@ import {
   useDatos,
 } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
-import { diaDeCobro, fechaCorta, hoy, liquidar, pesos, rango } from '../shared';
+import { diaDeCobro, ETIQUETA_EXTRA, ETIQUETA_QUIEN_PAGA, fechaCorta, hoy, liquidar, pesos, rango } from '../shared';
 import { Estado_, Kpi, Periodos } from '../ui/comun';
 
 export function Liquidacion() {
@@ -96,14 +96,22 @@ export function Liquidacion() {
       cantidad: Number(colecta.cantidad || 0),
       monto,
       fecha: colecta.fecha,
+      quien_paga: 'admin',
+      lo_pago_yo: true,
     });
     if (e) return alert(mensajeError(e));
     setColecta((c) => ({ ...c, lugar: '', cantidad: '', monto: '' }));
     recargar();
   }
 
+  async function decidirExtra(id: string, loPagoYo: boolean) {
+    const { error: e } = await supabase.from('colectas').update({ lo_pago_yo: loPagoYo }).eq('id', id);
+    if (e) return alert(/lo_pago_yo/.test(e.message) ? 'Falta correr la migración 005 en Supabase.' : mensajeError(e));
+    recargar();
+  }
+
   async function borrarColecta(id: string) {
-    if (!confirm('¿Borrar esta colecta?')) return;
+    if (!confirm('¿Borrar este extra?')) return;
     const { error: e } = await supabase.from('colectas').delete().eq('id', id);
     if (e) return alert(mensajeError(e));
     recargar();
@@ -148,7 +156,7 @@ export function Liquidacion() {
 
   function exportar() {
     descargarCsv(`liquidacion-${desde}.csv`, [
-      ['Repartidor', 'Cortos', 'Largos', 'Sábado', 'Particulares (incl.)', 'Colectas', 'Subtotal', 'Adelantos', 'A pagar', 'Pagado'],
+      ['Repartidor', 'Cortos', 'Largos', 'Sábado', 'Particulares (incl.)', 'Extras que pagás', 'Subtotal', 'Adelantos', 'A pagar', 'Pagado'],
       ...filas.map((f) => [
         nombreDe(f.p),
         f.l.cortos,
@@ -196,7 +204,7 @@ export function Liquidacion() {
         <table style={{ minWidth: 900 }}>
           <thead>
             <tr>
-              <th>Repartidor</th><th>Tarifa (corto / largo / sáb.)</th><th>Cortos</th><th>Largos</th><th>De sábado</th><th>Partic. (incl.)</th><th>Colectas</th><th>Subtotal</th><th>Adelantos</th><th>A pagar</th><th>Estado</th>
+              <th>Repartidor</th><th>Tarifa (corto / largo / sáb.)</th><th>Cortos</th><th>Largos</th><th>De sábado</th><th>Partic. (incl.)</th><th>Extras tuyos</th><th>Subtotal</th><th>Adelantos</th><th>A pagar</th><th>Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -304,32 +312,53 @@ export function Liquidacion() {
         </section>
 
         <section className="tarjeta lateral">
-          <h2>Colectas de la semana</h2>
-          <form className="form" onSubmit={registrarColecta}>
-            <select className="campo" aria-label="Repartidor de la colecta" value={colecta.repartidor} onChange={(e) => setColecta({ ...colecta, repartidor: e.target.value })} required>
-              <option value="">¿Quién la hizo?</option>
-              {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
-            </select>
-            <input className="campo" placeholder="Lugar (ej.: depósito Quilmes)" aria-label="Lugar" value={colecta.lugar} onChange={(e) => setColecta({ ...colecta, lugar: e.target.value })} required />
-            <div className="fila-form" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-              <input className="campo" placeholder="Paquetes" aria-label="Cantidad de paquetes" inputMode="numeric" value={colecta.cantidad} onChange={(e) => setColecta({ ...colecta, cantidad: e.target.value })} />
-              <input className="campo" placeholder="$ monto" aria-label="Monto de la colecta" inputMode="numeric" value={colecta.monto} onChange={(e) => setColecta({ ...colecta, monto: e.target.value })} />
-              <input className="campo" type="date" aria-label="Fecha de la colecta" value={colecta.fecha} onChange={(e) => setColecta({ ...colecta, fecha: e.target.value })} />
-            </div>
-            <button className="boton primario">+ Registrar colecta</button>
-          </form>
+          <h2>Extras de la semana</h2>
+          <p style={{ fontSize: 13, color: 'var(--gris)', margin: 0, padding: '12px 16px 0' }}>
+            Colectas, depósito, viajes… Los cargan ellos desde la app. Vos decidís cuáles pagás: solo esos se suman a la liquidación.
+          </p>
           <div className="relleno" style={{ display: 'grid', gap: 8 }}>
-            {(datos?.colectas ?? []).map((c) => (
-              <div key={c.id} style={{ border: '1px solid var(--borde-suave)', borderRadius: 10, padding: '8px 12px', fontSize: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span>
-                  <b>{nombreDe(porId.get(c.repartidor_id))}</b> · {fechaCorta(c.fecha)} · {c.lugar} · {c.cantidad} paq. · {pesos(c.monto)}
-                </span>
-                <button className="enlace" aria-label="Borrar colecta" onClick={() => borrarColecta(c.id)}>×</button>
-              </div>
-            ))}
-            {(datos?.colectas ?? []).length === 0 && <div className="vacio">Sin colectas esta semana</div>}
+            {[...(datos?.colectas ?? [])]
+              .sort((a, b) => Number(a.lo_pago_yo !== null) - Number(b.lo_pago_yo !== null))
+              .map((c) => (
+                <div key={c.id} style={{ border: '1px solid var(--borde-suave)', borderLeft: c.lo_pago_yo === null ? '4px solid var(--ambar)' : undefined, borderRadius: 10, padding: '8px 12px', fontSize: 14, display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span>
+                      <b>{nombreDe(porId.get(c.repartidor_id))}</b> · {ETIQUETA_EXTRA[c.tipo ?? 'colecta']} · {c.lugar}
+                    </span>
+                    <b>{pesos(c.monto)}</b>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--gris)' }}>
+                    {fechaCorta(c.fecha)}
+                    {c.cantidad ? ` · ${c.cantidad} ${c.tipo === 'deposito' ? 'h' : 'paq.'}` : ''} · Dice que paga: {ETIQUETA_QUIEN_PAGA[c.quien_paga ?? 'admin']} ·{' '}
+                    {c.cobrado ? 'ya cobrado' : c.cobro_estimado ? `lo cobra el ${fechaCorta(c.cobro_estimado)}` : 'sin cobrar'}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button className={c.lo_pago_yo === true ? 'boton primario chico' : 'boton borde chico'} onClick={() => decidirExtra(c.id, true)}>Lo pago yo</button>
+                    <button className={c.lo_pago_yo === false ? 'boton primario chico' : 'boton borde chico'} onClick={() => decidirExtra(c.id, false)}>No me corresponde</button>
+                    {c.lo_pago_yo === null && <span style={{ fontSize: 12, color: 'var(--ambar)' }}>sin revisar</span>}
+                    <span style={{ flex: 1 }} />
+                    <button className="enlace" aria-label="Borrar extra" onClick={() => borrarColecta(c.id)}>borrar</button>
+                  </div>
+                </div>
+              ))}
+            {(datos?.colectas ?? []).length === 0 && <div className="vacio">Sin extras esta semana</div>}
           </div>
-          <p style={{ fontSize: 12, color: 'var(--gris)', margin: 0 }}>Las que cargan ellos desde la app también aparecen acá.</p>
+          <details style={{ padding: '0 16px 16px' }}>
+            <summary style={{ cursor: 'pointer', fontSize: 14, color: 'var(--azul)' }}>+ Anotar un extra que pagás vos</summary>
+            <form className="form" onSubmit={registrarColecta} style={{ marginTop: 8 }}>
+              <select className="campo" aria-label="Repartidor del extra" value={colecta.repartidor} onChange={(e) => setColecta({ ...colecta, repartidor: e.target.value })} required>
+                <option value="">¿Quién lo hizo?</option>
+                {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
+              </select>
+              <input className="campo" placeholder="Detalle (ej.: 2 horas en el depósito)" aria-label="Detalle" value={colecta.lugar} onChange={(e) => setColecta({ ...colecta, lugar: e.target.value })} required />
+              <div className="fila-form" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                <input className="campo" placeholder="Cantidad" aria-label="Cantidad" inputMode="numeric" value={colecta.cantidad} onChange={(e) => setColecta({ ...colecta, cantidad: e.target.value })} />
+                <input className="campo" placeholder="$ monto" aria-label="Monto del extra" inputMode="numeric" value={colecta.monto} onChange={(e) => setColecta({ ...colecta, monto: e.target.value })} />
+                <input className="campo" type="date" aria-label="Fecha del extra" value={colecta.fecha} onChange={(e) => setColecta({ ...colecta, fecha: e.target.value })} />
+              </div>
+              <button className="boton primario">+ Anotar extra</button>
+            </form>
+          </details>
         </section>
       </div>
     </>

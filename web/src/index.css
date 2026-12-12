@@ -39,10 +39,16 @@ input, select, button, textarea { font: inherit; }
 .menu .pie button { background: none; border: 1px solid #3a4250; color: #c9ced6; border-radius: 8px; padding: 8px; cursor: pointer; }
 .contenido { flex: 999 1 560px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; max-width: 1280px; }
 @media (max-width: 700px) {
-  .menu { max-width: none; flex-direction: row; flex-wrap: wrap; padding: 12px; }
-  .menu .marca { padding: 8px 10px; width: 100%; }
-  .menu .pie { margin-top: 0; flex-direction: row; align-items: center; }
-  .contenido { padding: 20px 16px; }
+  /* En el celu: el menú es una sola fila que se desliza con el dedo, para no tapar la pantalla. */
+  .menu { max-width: none; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; padding: 8px 12px; gap: 4px; position: sticky; top: 0; z-index: 10; scrollbar-width: none; }
+  .menu::-webkit-scrollbar { display: none; }
+  .menu .marca { padding: 8px 6px; flex: none; }
+  .menu a { white-space: nowrap; flex: none; }
+  .menu .pie { margin-top: 0; flex-direction: row; align-items: center; flex: none; padding: 6px; }
+  .menu .pie > span, .menu .pie > div:not(:last-child) { display: none; }
+  .contenido { padding: 16px 14px; gap: 14px; }
+  .filtros select.campo, .filtros input.campo { flex: 1 1 140px; }
+  .kpi .v { font-size: 22px; }
 }
 
 .encabezado { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; }

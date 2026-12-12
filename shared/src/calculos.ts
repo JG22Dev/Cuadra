@@ -1,13 +1,14 @@
 // Cuentas: resúmenes, plata de la semana y envíos repetidos.
 import { esSabado } from './fechas';
 import { normalizar } from './etiqueta';
-import type { Adelanto, Carga, Colecta, Tarifas } from './tipos';
+import { loPagaElAdmin, type Adelanto, type Carga, type Colecta, type Tarifas } from './tipos';
 
 export interface Resumen {
   total: number;
   flex: number;
   turbo: number;
   particular: number;
+  xl: number;
   cortos: number;
   largos: number;
   entregados: number;
@@ -15,10 +16,10 @@ export interface Resumen {
 }
 
 export function resumir(cargas: Pick<Carga, 'tipo' | 'distancia' | 'estado'>[]): Resumen {
-  const r: Resumen = { total: 0, flex: 0, turbo: 0, particular: 0, cortos: 0, largos: 0, entregados: 0, noEntregados: 0 };
+  const r: Resumen = { total: 0, flex: 0, turbo: 0, particular: 0, xl: 0, cortos: 0, largos: 0, entregados: 0, noEntregados: 0 };
   for (const c of cargas) {
     r.total++;
-    r[c.tipo]++;
+    r[c.tipo] = (r[c.tipo] ?? 0) + 1;
     if (c.distancia === 'corto') r.cortos++;
     else r.largos++;
     if (c.estado === 'entregado') r.entregados++;
@@ -50,7 +51,7 @@ export interface Liquidacion {
 export function liquidar(
   cargas: Pick<Carga, 'distancia' | 'estado' | 'fecha_retiro'>[],
   tarifas: Tarifas,
-  colectas: Pick<Colecta, 'monto'>[] = [],
+  colectas: Pick<Colecta, 'monto' | 'lo_pago_yo'>[] = [],
   adelantos: Pick<Adelanto, 'monto'>[] = [],
 ): Liquidacion {
   let cortos = 0;
@@ -65,7 +66,9 @@ export function liquidar(
   const importeCortos = cortos * Number(tarifas.corto || 0);
   const importeLargos = largos * Number(tarifas.largo || 0);
   const importeSabado = sabado * Number(tarifas.sabado || 0);
-  const importeColectas = colectas.reduce((s, c) => s + Number(c.monto || 0), 0);
+  // Solo los extras que el admin marcó como suyos (los demás los paga otro).
+  const deAdmin = colectas.filter(loPagaElAdmin);
+  const importeColectas = deAdmin.reduce((s, c) => s + Number(c.monto || 0), 0);
   const subtotal = importeCortos + importeLargos + importeSabado + importeColectas;
   const totalAdelantos = adelantos.reduce((s, a) => s + Number(a.monto || 0), 0);
   return {
@@ -75,7 +78,7 @@ export function liquidar(
     importeCortos,
     importeLargos,
     importeSabado,
-    colectas: colectas.length,
+    colectas: deAdmin.length,
     importeColectas,
     subtotal,
     adelantos: totalAdelantos,

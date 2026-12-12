@@ -2,13 +2,14 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';
 import { Alert, RefreshControl, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { adelantosEntre, agregarColecta, borrarColecta, colectasEntre, guardarTarifas, pagoDeSemana, traerTarifas } from '../lib/datos';
+import { adelantosEntre, colectasEntre, guardarTarifas, pagoDeSemana, traerTarifas } from '../lib/datos';
 import { useSesion } from '../lib/sesion';
 import { mensajeError } from '../lib/supabase';
 import { useCargas } from '../lib/useCargas';
 import { diaDeCobro, fechaCorta, hoy, liquidar, pesos, rango, type Adelanto, type Colecta, type Pago, type Tarifas } from '../shared';
-import { Boton, Campo, Tarjeta, Titulo, Vacio, c, s } from '../ui/componentes';
+import { Boton, Campo, Tarjeta, Titulo, c, s } from '../ui/componentes';
 import { SelectorPeriodo } from '../ui/SelectorPeriodo';
+import { MisExtras } from '../ui/Extras';
 import { ConTeclado } from '../ui/Teclado';
 
 const aNumero = (t: string) => Number(t.replace(/[^\d]/g, '') || 0);
@@ -24,8 +25,7 @@ export function Plata() {
   const [adelantos, setAdelantos] = useState<Adelanto[]>([]);
   const [pago, setPago] = useState<Pago | null>(null);
   const [cargando, setCargando] = useState(false);
-  const [nueva, setNueva] = useState<{ lugar: string; cantidad: string; monto: string } | null>(null);
-
+  
   const recargar = useCallback(async () => {
     if (!perfil) return;
     setCargando(true);
@@ -69,25 +69,6 @@ export function Plata() {
     }
   }
 
-  async function guardarColecta() {
-    if (!perfil || !nueva) return;
-    if (!nueva.lugar.trim()) return Alert.alert('Falta el lugar', 'Escribí dónde hiciste la colecta');
-    try {
-      await agregarColecta({
-        repartidor_id: perfil.id,
-        fecha: hoy() >= desde && hoy() <= hasta ? hoy() : desde,
-        lugar: nueva.lugar.trim(),
-        cantidad: aNumero(nueva.cantidad),
-        monto: aNumero(nueva.monto),
-        nota: '',
-      });
-      setNueva(null);
-      recargar();
-    } catch (e) {
-      Alert.alert('No se pudo guardar', mensajeError(e));
-    }
-  }
-
   return (
     <SafeAreaView style={s.pantalla} edges={['top']}>
       <ConTeclado refreshControl={<RefreshControl refreshing={cargando} onRefresh={() => { recargar(); recargarCargas(); }} />}>
@@ -102,7 +83,7 @@ export function Plata() {
               [`${l.cortos} cortos × ${pesos(tarifas.corto)}`, l.importeCortos],
               [`${l.largos} largos × ${pesos(tarifas.largo)}`, l.importeLargos],
               [`${l.sabado} de sábado × ${pesos(tarifas.sabado)}`, l.importeSabado],
-              [`${l.colectas} ${l.colectas === 1 ? 'colecta' : 'colectas'}`, l.importeColectas],
+              [`${l.colectas} ${l.colectas === 1 ? 'extra' : 'extras'} que paga Javier`, l.importeColectas],
             ].map(([t, v]) => (
               <View key={String(t)} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: '#C9CED6', fontSize: 13 }}>{t}</Text>
@@ -139,54 +120,14 @@ export function Plata() {
             <Boton texto="Guardar tarifas" tipo="borde" onPress={guardarMisTarifas} estilo={{ minHeight: 44 }} />
           </Tarjeta>
 
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ fontWeight: '700' }}>Colectas</Text>
-            {!nueva && <Boton texto="+ Agregar colecta" tipo="borde" onPress={() => setNueva({ lugar: '', cantidad: '', monto: '' })} estilo={{ minHeight: 40 }} />}
-          </View>
-          {nueva && (
-            <Tarjeta estilo={{ padding: 14, gap: 10 }}>
-              <Campo etiqueta="Dónde" value={nueva.lugar} onChangeText={(lugar) => setNueva({ ...nueva, lugar })} placeholder="Ej: vendedor en Sarandí" />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <Campo etiqueta="Paquetes" value={nueva.cantidad} onChangeText={(cantidad) => setNueva({ ...nueva, cantidad })} keyboardType="number-pad" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Campo etiqueta="Te pagan" value={nueva.monto} onChangeText={(monto) => setNueva({ ...nueva, monto })} keyboardType="number-pad" placeholder="$ 0" />
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Boton texto="Cancelar" tipo="secundario" onPress={() => setNueva(null)} estilo={{ flex: 1 }} />
-                <Boton texto="Guardar" onPress={guardarColecta} estilo={{ flex: 1 }} />
-              </View>
-            </Tarjeta>
+          {perfil && (
+            <MisExtras
+              repartidorId={perfil.id}
+              extras={colectas}
+              fechaPorDefecto={hoy() >= desde && hoy() <= hasta ? hoy() : desde}
+              onCambio={recargar}
+            />
           )}
-          <Tarjeta>
-            {colectas.length === 0 ? (
-              <Vacio texto="Sin colectas esta semana" />
-            ) : (
-              colectas.map((col) => (
-                <View key={col.id} style={s.fila}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.filaTitulo}>{col.lugar}</Text>
-                    <Text style={s.filaSub}>
-                      {fechaCorta(col.fecha)} · {col.cantidad} paquetes retirados
-                    </Text>
-                  </View>
-                  <Text
-                    style={{ fontWeight: '700' }}
-                    onLongPress={() =>
-                      Alert.alert('Borrar colecta', `¿Borrar la colecta de ${col.lugar}?`, [
-                        { text: 'Cancelar', style: 'cancel' },
-                        { text: 'Borrar', style: 'destructive', onPress: () => borrarColecta(col.id).then(recargar) },
-                      ])
-                    }
-                  >
-                    {pesos(col.monto)}
-                  </Text>
-                </View>
-              ))
-            )}
-          </Tarjeta>
 
           {adelantos.length > 0 && (
             <>

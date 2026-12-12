@@ -100,6 +100,11 @@ export async function agregarColecta(c: Omit<Colecta, 'id'>): Promise<void> {
   if (error) throw error;
 }
 
+export async function actualizarColecta(id: string, cambios: Partial<Colecta>): Promise<void> {
+  const { error } = await supabase.from('colectas').update(cambios).eq('id', id);
+  if (error) throw error;
+}
+
 export async function borrarColecta(id: string): Promise<void> {
   const { error } = await supabase.from('colectas').delete().eq('id', id);
   if (error) throw error;

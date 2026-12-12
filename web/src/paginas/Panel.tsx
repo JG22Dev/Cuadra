@@ -46,6 +46,12 @@ export function Panel() {
 
   const visibles = filtradas.slice(0, pagina * POR_PAGINA);
 
+  async function cambiarTipo(c: Carga, nuevo: Tipo) {
+    const { error: e } = await supabase.from('cargas').update({ tipo: nuevo }).eq('id', c.id);
+    if (e) return alert(/check/.test(e.message) ? 'Para usar XL falta correr la migración 005 en Supabase.' : mensajeError(e));
+    recargar();
+  }
+
   async function cambiarEstado(c: Carga, nuevo: Estado) {
     try {
       const { error: e } = await supabase
@@ -111,6 +117,7 @@ export function Panel() {
           <option value="flex">Solo Flex</option>
           <option value="turbo">Solo Turbo</option>
           <option value="particular">Solo particulares</option>
+          <option value="xl">Solo XL</option>
         </select>
         <select className="campo" aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value as '' | Estado | 'no')}>
           <option value="">Todos los estados</option>
@@ -129,6 +136,7 @@ export function Panel() {
         <Kpi t="Paquetes" v={r.total} />
         <Kpi t="Flex" v={r.flex + r.turbo} />
         <Kpi t="Particulares" v={r.particular} />
+        <Kpi t="Turbo / XL" v={`${r.turbo} / ${r.xl}`} />
         <Kpi t="Cortos / Largos" v={<><span style={{ color: 'var(--azul)' }}>{r.cortos}</span> / <span style={{ color: 'var(--naranja)' }}>{r.largos}</span></>} />
         <Kpi t="No entregados" v={r.noEntregados} tipo="ambar" />
       </div>
@@ -137,13 +145,15 @@ export function Panel() {
         <h2>Por repartidor</h2>
         <table style={{ minWidth: 640 }}>
           <thead>
-            <tr><th>Repartidor</th><th>Flex</th><th>Particulares</th><th>Cortos</th><th>Largos</th><th>Entregados</th><th>No entregados</th></tr>
+            <tr><th>Repartidor</th><th>Flex</th><th>Turbo</th><th>XL</th><th>Particulares</th><th>Cortos</th><th>Largos</th><th>Entregados</th><th>No entregados</th></tr>
           </thead>
           <tbody>
             {porRepartidor.map((p) => (
               <tr key={p.id}>
                 <td style={{ fontWeight: 600 }}>{p.nombre}</td>
-                <td>{p.r.flex + p.r.turbo}</td>
+                <td>{p.r.flex}</td>
+                <td>{p.r.turbo}</td>
+                <td>{p.r.xl}</td>
                 <td>{p.r.particular}</td>
                 <td>{p.r.cortos}</td>
                 <td>{p.r.largos}</td>
@@ -152,7 +162,7 @@ export function Panel() {
               </tr>
             ))}
             {porRepartidor.length === 0 && (
-              <tr><td colSpan={7} className="vacio">Sin cargas en este período</td></tr>
+              <tr><td colSpan={9} className="vacio">Sin cargas en este período</td></tr>
             )}
           </tbody>
         </table>
@@ -175,7 +185,13 @@ export function Panel() {
                   {c.nota && <div style={{ fontSize: 12, color: 'var(--gris)' }}>{c.nota}</div>}
                 </td>
                 <td>{c.partido}</td>
-                <td>{ETIQUETA_TIPO[c.tipo]}</td>
+                <td>
+                  <select className="campo" style={{ minHeight: 32 }} aria-label="Tipo de envío" value={c.tipo} onChange={(e) => cambiarTipo(c, e.target.value as Tipo)}>
+                    {(['flex', 'turbo', 'xl', 'particular'] as Tipo[]).map((t) => (
+                      <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>
+                    ))}
+                  </select>
+                </td>
                 <td><PDistancia d={c.distancia} /></td>
                 <td><PEstado e={c.estado} /></td>
                 <td>

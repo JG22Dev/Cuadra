@@ -1,7 +1,7 @@
 // Tipos compartidos entre la app Android y el panel web.
 
 export type Rol = 'admin' | 'repartidor';
-export type Tipo = 'flex' | 'turbo' | 'particular';
+export type Tipo = 'flex' | 'turbo' | 'particular' | 'xl';
 export type Distancia = 'corto' | 'largo';
 export type Estado = 'entregado' | 'ausente' | 'rechazado' | 'pendiente' | 'devuelto';
 
@@ -53,15 +53,52 @@ export interface Tarifas {
   sabado: number;
 }
 
+/** Qué tipo de extra es. */
+export type TipoExtra = 'colecta' | 'deposito' | 'viaje' | 'otro';
+/** Quién le paga el extra al repartidor. */
+export type QuienPaga = 'admin' | 'logistica' | 'cliente' | 'otro';
+
+/**
+ * Extra de un repartidor (colecta, horas en depósito, viaje especial…).
+ * Se guarda en la tabla "colectas". Lo anota cada repartidor para llevar su control;
+ * el admin decide con lo_pago_yo si le corresponde pagarlo a él.
+ */
 export interface Colecta {
   id: string;
   repartidor_id: string;
   fecha: string;
+  tipo?: TipoExtra;
+  /** qué fue: lugar de la colecta, depósito, etc. */
   lugar: string;
+  /** paquetes u horas */
   cantidad: number;
   monto: number;
   nota: string;
+  quien_paga?: QuienPaga;
+  quien_paga_detalle?: string;
+  cobrado?: boolean;
+  cobrado_en?: string | null;
+  cobro_estimado?: string | null;
+  /** null = el admin no lo revisó · true = lo paga el admin · false = no le corresponde */
+  lo_pago_yo?: boolean | null;
 }
+export type Extra = Colecta;
+
+export const ETIQUETA_EXTRA: Record<TipoExtra, string> = {
+  colecta: 'Colecta',
+  deposito: 'Depósito',
+  viaje: 'Viaje especial',
+  otro: 'Otro',
+};
+export const ETIQUETA_QUIEN_PAGA: Record<QuienPaga, string> = {
+  admin: 'Javier (admin)',
+  logistica: 'La logística',
+  cliente: 'El cliente',
+  otro: 'Otro',
+};
+
+/** El extra entra en lo que paga el admin. (Si la base todavía no tiene la columna, se cuenta como antes.) */
+export const loPagaElAdmin = (e: Pick<Colecta, 'lo_pago_yo'>) => e.lo_pago_yo === true || e.lo_pago_yo === undefined;
 
 export interface Adelanto {
   id: string;
@@ -94,6 +131,7 @@ export const ETIQUETA_TIPO: Record<Tipo, string> = {
   flex: 'Flex',
   turbo: 'Turbo',
   particular: 'Particular',
+  xl: 'XL',
 };
 
 export const DOMINIO_USUARIOS = 'cuadra.app';

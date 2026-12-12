@@ -85,7 +85,7 @@ const PASOS: Paso[] = [
     icono: 'plata',
     titulo: 'Tu plata',
     texto:
-      'En Plata ponés una sola vez cuánto te pagan por viaje corto, largo y sábado. Ahí ves cuánto cobrás la semana, y anotás colectas y adelantos.',
+      'En Plata ponés una sola vez cuánto te pagan por viaje corto, largo y sábado. Ahí ves cuánto cobrás la semana. En "Extras" anotás colectas, horas en depósito o viajes especiales: quién te los paga y si ya los cobraste.',
     toca: ['Plata'],
     consejo: '¡Eso es todo! Ya podés empezar.',
   },

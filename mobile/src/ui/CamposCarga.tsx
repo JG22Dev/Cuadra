@@ -1,3 +1,4 @@
+import { useSesion } from '../lib/sesion';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { normalizar, sugerirDistancia, type Distancia, type Estado, type Localidad, type Tipo } from '../shared';
@@ -26,6 +27,7 @@ export function CamposCarga({
   zonas: Localidad[];
   conEstado?: boolean;
 }) {
+  const { perfil } = useSesion();
   const sugeridas = useMemo(() => {
     const t = normalizar(v.localidad);
     if (t.length < 2) return [];
@@ -78,6 +80,8 @@ export function CamposCarga({
             { valor: 'flex', texto: 'Flex' },
             { valor: 'turbo', texto: 'Turbo' },
             { valor: 'particular', texto: 'Particular' },
+            // XL por ahora lo marca solo el admin
+            ...(perfil?.rol === 'admin' || v.tipo === 'xl' ? [{ valor: 'xl' as Tipo, texto: 'XL' }] : []),
           ]}
         />
       </View>
