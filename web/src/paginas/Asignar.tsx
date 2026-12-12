@@ -3,6 +3,7 @@ import readXlsxFile from 'read-excel-file/browser';
 import { localidades, nombreDe, perfiles, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
 import {
+  claveDireccion,
   choferesDelListado,
   esListadoLogistica,
   fechaCorta,
@@ -10,6 +11,7 @@ import {
   filaACarga,
   parsearListadoLogistica,
   type Carga,
+  type Distancia,
   type FilaLogistica,
 } from '../shared';
 import { Estado_, PDistancia } from '../ui/comun';
@@ -50,15 +52,20 @@ export function Asignar() {
   const [chofer, setChofer] = useState('');
   const [fecha, setFecha] = useState('');
   const [existentes, setExistentes] = useState<Map<string, Carga>>(new Map());
-  const [asignacion, setAsignacion] = useState<Record<string, string>>({}); // clave → repartidor_id
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [destinoMasivo, setDestinoMasivo] = useState('');
   const [verCancelados, setVerCancelados] = useState(false);
+  const [pestana, setPestana] = useState<'sin' | 'asignados' | 'todos'>('sin');
+  const [deQuien, setDeQuien] = useState(''); // filtro de la pestaña Asignados
+  const [zona, setZona] = useState(''); // filtro por partido / localidad
+  const [buscar, setBuscar] = useState('');
+  const [distancias, setDistancias] = useState<Record<string, Distancia>>({}); // corto/largo elegido a mano (fuera de zona)
+  const [saliendo, setSaliendo] = useState<Set<string>>(new Set()); // filas que se van con animación
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
 
-  const filas: Fila[] = useMemo(
+  const todas: Fila[] = useMemo(
     () =>
       listado
         .filter((f) => (!chofer || f.chofer === chofer) && (!fecha || f.fecha === fecha) && (verCancelados || f.estadoNormal !== 'cancelado'))
@@ -68,21 +75,40 @@ export function Asignar() {
         }),
     [listado, chofer, fecha, verCancelados, existentes],
   );
+  const zonaDe = (x: Fila) => filaACarga(x.fila, zonas.datos ?? []);
+  const textoZona = (x: Fila) => {
+    const z = zonaDe(x);
+    return z.partido || z.localidad || 'Sin localidad';
+  };
+
+  const sinAsignar = todas.filter((x) => !x.existente);
+  const asignados = todas.filter((x) => x.existente);
+  const filas = (pestana === 'sin' ? sinAsignar : pestana === 'asignados' ? asignados : todas).filter((x) => {
+    if (pestana === 'asignados' && deQuien && x.existente?.repartidor_id !== deQuien) return false;
+    if (zona && textoZona(x) !== zona) return false;
+    if (buscar) {
+      const b = claveDireccion(buscar);
+      const t = claveDireccion(`${x.fila.direccion} ${x.fila.localidad} ${x.fila.cliente} ${x.fila.idExterno} ${x.fila.idInterno}`);
+      if (!t.includes(b)) return false;
+    }
+    return true;
+  });
+  const zonasDelListado = [...new Set(todas.map(textoZona))].sort();
+  const porRepartidor = repartidores
+    .map((p) => ({ p, n: asignados.filter((x) => x.existente?.repartidor_id === p.id).length }))
+    .filter((x) => x.n > 0);
+
+  async function refrescar() {
+    const codigos = [...new Set(listado.flatMap((f) => [f.idExterno, f.idInterno]).filter(Boolean))];
+    if (codigos.length === 0) return;
+    const cs = await cargasPorCodigo(codigos);
+    setExistentes(new Map(cs.filter((c) => c.codigo).map((c) => [c.codigo as string, c])));
+  }
 
   // Al cargar el archivo, busca cuáles ya están en Cuadra y a quién están asignados.
   useEffect(() => {
-    const codigos = [...new Set(listado.flatMap((f) => [f.idExterno, f.idInterno]).filter(Boolean))];
-    if (codigos.length === 0) return;
-    let vigente = true;
-    cargasPorCodigo(codigos)
-      .then((cs) => {
-        if (!vigente) return;
-        setExistentes(new Map(cs.filter((c) => c.codigo).map((c) => [c.codigo as string, c])));
-      })
-      .catch((e) => vigente && setError(mensajeError(e)));
-    return () => {
-      vigente = false;
-    };
+    refrescar().catch((e) => setError(mensajeError(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listado]);
 
   function leer(texto: string, nombre: string) {
@@ -95,8 +121,9 @@ export function Asignar() {
     const l = parsearListadoLogistica(texto);
     setListado(l);
     setNombreArchivo(`${nombre} · ${l.length} envíos`);
-    setAsignacion({});
     setMarcadas(new Set());
+    setDistancias({});
+    setPestana('sin');
     // Por defecto: el chofer con más envíos (normalmente tu cuenta) y la fecha más nueva.
     const conteo = new Map<string, number>();
     for (const f of l) if (f.chofer) conteo.set(f.chofer, (conteo.get(f.chofer) ?? 0) + 1);
@@ -137,9 +164,7 @@ export function Asignar() {
         if (e) throw e;
       }
       setMensaje(`Listo: se completaron ${sinDireccion.length} direcciones con el listado.`);
-      const codigos = [...new Set(listado.flatMap((f) => [f.idExterno, f.idInterno]).filter(Boolean))];
-      const cs = await cargasPorCodigo(codigos);
-      setExistentes(new Map(cs.filter((c) => c.codigo).map((c) => [c.codigo as string, c])));
+      await refrescar();
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -147,61 +172,73 @@ export function Asignar() {
     }
   }
 
-  const destino = (x: Fila) => asignacion[x.clave] ?? x.existente?.repartidor_id ?? '';
-  const cambios = filas.filter((x) => destino(x) && destino(x) !== x.existente?.repartidor_id);
-
-  function aplicarMasivo() {
-    if (!destinoMasivo) return;
-    setAsignacion((a) => {
-      const n = { ...a };
-      for (const x of filas) if (marcadas.has(x.clave)) n[x.clave] = destinoMasivo;
-      return n;
-    });
-    setMarcadas(new Set());
-  }
-
-  async function guardar() {
+  /** Asigna (o reasigna) al toque: las filas se van de "Sin asignar" con una animación. */
+  async function asignar(xs: Fila[], repartidorId: string) {
+    if (!repartidorId || xs.length === 0) return;
     setGuardando(true);
     setError('');
-    setMensaje('');
     try {
-      const nuevas = cambios.filter((x) => !x.existente);
-      const reasignar = cambios.filter((x) => x.existente);
+      const nuevas = xs.filter((x) => !x.existente);
+      const reasignar = xs.filter((x) => x.existente && x.existente.repartidor_id !== repartidorId);
       for (const x of reasignar) {
-        const { error: e } = await supabase.from('cargas').update({ repartidor_id: destino(x) }).eq('id', x.existente!.id);
+        const { error: e } = await supabase.from('cargas').update({ repartidor_id: repartidorId }).eq('id', x.existente!.id);
         if (e) throw e;
       }
-      const filasNuevas = nuevas.map((x) => ({
-        client_id: crypto.randomUUID(),
-        repartidor_id: destino(x),
-        ...filaACarga(x.fila, zonas.datos ?? []),
-      }));
+      const filasNuevas = nuevas.map((x) => {
+        const d = filaACarga(x.fila, zonas.datos ?? []);
+        const elegida = distancias[x.clave];
+        return {
+          client_id: crypto.randomUUID(),
+          repartidor_id: repartidorId,
+          ...d,
+          ...(elegida ? { distancia: elegida, distancia_cambiada: true } : {}),
+        };
+      });
       for (let i = 0; i < filasNuevas.length; i += 200) {
         const { error: e } = await supabase.from('cargas').insert(filasNuevas.slice(i, i + 200));
         if (e) throw e;
       }
-      setMensaje(`Listo: ${nuevas.length} envíos nuevos asignados y ${reasignar.length} reasignados. Los repartidores los ven en la app, en Pendientes.`);
-      setAsignacion({});
-      const codigos = [...new Set(listado.flatMap((f) => [f.idExterno, f.idInterno]).filter(Boolean))];
-      const cs = await cargasPorCodigo(codigos);
-      setExistentes(new Map(cs.filter((c) => c.codigo).map((c) => [c.codigo as string, c])));
+      if (pestana === 'sin') {
+        setSaliendo(new Set(xs.map((x) => x.clave)));
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      await refrescar();
+      setSaliendo(new Set());
+      setMarcadas(new Set());
+      const n = nuevas.length + reasignar.length;
+      setMensaje(`✓ ${n} ${n === 1 ? 'envío asignado' : 'envíos asignados'} a ${nombreDe(porId.get(repartidorId))}.`);
     } catch (e) {
       setError(mensajeError(e));
+      setSaliendo(new Set());
     } finally {
       setGuardando(false);
     }
   }
 
+  /** Saca la asignación: borra el envío de Cuadra si todavía no lo entregó. */
+  async function quitar(x: Fila) {
+    if (!x.existente) return;
+    if (x.existente.estado !== 'pendiente') {
+      alert('Este envío ya lo marcó el repartidor (entregado, ausente…). No se puede quitar; reasignalo si hace falta.');
+      return;
+    }
+    if (!confirm(`¿Quitarle "${x.fila.direccion}" a ${nombreDe(porId.get(x.existente.repartidor_id))}? Vuelve a "Sin asignar".`)) return;
+    const { error: e } = await supabase.from('cargas').delete().eq('id', x.existente.id);
+    if (e) return setError(mensajeError(e));
+    await refrescar();
+  }
+
   const todasMarcadas = filas.length > 0 && filas.every((x) => marcadas.has(x.clave));
-  const zonaDe = (x: Fila) => filaACarga(x.fila, zonas.datos ?? []);
+  const marcadasVisibles = filas.filter((x) => marcadas.has(x.clave));
 
   return (
     <>
       <div>
         <h1>Asignar envíos</h1>
         <p className="sub">
-          Subí el listado que exportás de la logística, elegí tus envíos y asignalos a cada repartidor. A cada uno le aparecen en la app, en
-          Pendientes, y cuando escanea la etiqueta se marca como entregado.
+          Subí el listado de la logística y repartilo: elegí el repartidor y el envío se asigna al toque y desaparece de «Sin asignar». A cada
+          uno le aparece en la app, en «Me faltan entregar». También podés asignar desde el celular sacándole foto a las etiquetas (pestaña
+          Anotar → «¿Para quién son?»).
         </p>
       </div>
       <Estado_ cargando={equipo.cargando || zonas.cargando} error={error || equipo.error || zonas.error} />
@@ -212,7 +249,7 @@ export function Asignar() {
           <div style={{ fontSize: 13, color: 'var(--gris)' }}>El mismo archivo que exportás de Cardinal.</div>
         </div>
         <label className="boton primario" style={{ display: 'inline-flex', alignItems: 'center' }}>
-          Elegir archivo
+          {nombreArchivo ? 'Cambiar archivo' : 'Elegir archivo'}
           <input type="file" accept=".csv,.xlsx,.txt" onChange={subir} style={{ display: 'none' }} />
         </label>
       </div>
@@ -221,7 +258,7 @@ export function Asignar() {
         <>
           <div className="tarjeta filtros">
             <label className="etiqueta" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              Chofer en la logística
+              Chofer
               <select className="campo" value={chofer} onChange={(e) => setChofer(e.target.value)}>
                 <option value="">Todos</option>
                 {choferesDelListado(listado).map((c) => <option key={c} value={c}>{c}</option>)}
@@ -234,25 +271,54 @@ export function Asignar() {
                 {fechasDelListado(listado).map((f) => <option key={f} value={f}>{fechaCorta(f)}</option>)}
               </select>
             </label>
+            <select className="campo" aria-label="Zona" value={zona} onChange={(e) => setZona(e.target.value)}>
+              <option value="">Todas las zonas</option>
+              {zonasDelListado.map((z) => <option key={z} value={z}>{z}</option>)}
+            </select>
+            <input className="campo" placeholder="Buscar dirección, cliente o código…" value={buscar} onChange={(e) => setBuscar(e.target.value)} style={{ flex: '1 1 200px' }} />
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
               <input type="checkbox" checked={verCancelados} onChange={(e) => setVerCancelados(e.target.checked)} />
-              Mostrar cancelados
+              Ver cancelados
             </label>
           </div>
 
-          <div className="tarjeta filtros">
-            <span style={{ fontWeight: 600 }}>{marcadas.size} marcados</span>
-            <select className="campo" aria-label="Repartidor para los marcados" value={destinoMasivo} onChange={(e) => setDestinoMasivo(e.target.value)}>
-              <option value="">Asignar a…</option>
-              {repartidores.map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
-            </select>
-            <button className="boton borde" disabled={!destinoMasivo || marcadas.size === 0} onClick={aplicarMasivo}>Asignar marcados</button>
+          {/* Pestañas + cuántos tiene cada uno */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {([
+              ['sin', `Sin asignar (${sinAsignar.length})`],
+              ['asignados', `Asignados (${asignados.length})`],
+              ['todos', `Todos (${todas.length})`],
+            ] as const).map(([k, t]) => (
+              <button
+                key={k}
+                className={pestana === k ? 'boton primario' : 'boton borde'}
+                onClick={() => {
+                  setPestana(k);
+                  setMarcadas(new Set());
+                  if (k !== 'asignados') setDeQuien('');
+                }}
+              >
+                {t}
+              </button>
+            ))}
             <span style={{ flex: 1 }} />
-            <button className="boton primario" disabled={guardando || cambios.length === 0} onClick={guardar}>
-              {guardando ? 'Guardando…' : `Guardar asignación (${cambios.length})`}
-            </button>
+            {porRepartidor.map(({ p, n }) => (
+              <button
+                key={p.id}
+                className="boton borde chico"
+                style={deQuien === p.id ? { borderColor: 'var(--azul)', color: 'var(--azul)', fontWeight: 700 } : undefined}
+                onClick={() => {
+                  setPestana('asignados');
+                  setDeQuien(deQuien === p.id ? '' : p.id);
+                }}
+                title="Ver los que tiene asignados"
+              >
+                {nombreDe(p)} · {n}
+              </button>
+            ))}
           </div>
-          {mensaje && <div style={{ color: 'var(--verde)', fontSize: 14 }}>{mensaje}</div>}
+
+          {mensaje && <div style={{ color: 'var(--verde)', fontSize: 14, fontWeight: 600 }}>{mensaje}</div>}
 
           {sinDireccion.length > 0 && (
             <div className="tarjeta filtros" style={{ borderLeft: '4px solid var(--ambar)' }}>
@@ -266,28 +332,36 @@ export function Asignar() {
             </div>
           )}
 
+          {/* Barra para asignar varios de una */}
+          <div className="tarjeta filtros" style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+            <button className="boton borde chico" onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(filas.map((x) => x.clave)))}>
+              {todasMarcadas ? 'Desmarcar todos' : `Marcar los ${filas.length} que se ven`}
+            </button>
+            <span style={{ fontWeight: 600 }}>{marcadasVisibles.length} marcados</span>
+            <select className="campo" aria-label="Repartidor para los marcados" value={destinoMasivo} onChange={(e) => setDestinoMasivo(e.target.value)}>
+              <option value="">Asignar a…</option>
+              {repartidores.map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
+            </select>
+            <button className="boton primario" disabled={!destinoMasivo || marcadasVisibles.length === 0 || guardando} onClick={() => asignar(marcadasVisibles, destinoMasivo)}>
+              {guardando ? 'Asignando…' : 'Asignar marcados'}
+            </button>
+          </div>
+
           <section className="tarjeta tabla">
-            <h2>Envíos ({filas.length})</h2>
-            <table style={{ minWidth: 900 }}>
+            <table style={{ minWidth: 860 }}>
               <thead>
                 <tr>
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="Marcar todos"
-                      checked={todasMarcadas}
-                      onChange={() => setMarcadas(todasMarcadas ? new Set() : new Set(filas.map((x) => x.clave)))}
-                    />
-                  </th>
-                  <th>Fecha</th><th>Dirección</th><th>Localidad</th><th>Distancia</th><th>Estado logística</th><th>Repartidor</th>
+                  <th style={{ width: 36 }}></th>
+                  <th>Dirección</th><th>Zona</th><th>Distancia</th><th>Estado logística</th><th>Repartidor</th>
                 </tr>
               </thead>
               <tbody>
                 {filas.map((x) => {
                   const z = zonaDe(x);
-                  const cambio = destino(x) && destino(x) !== x.existente?.repartidor_id;
+                  const fuera = !z.partido;
+                  const elegida = distancias[x.clave];
                   return (
-                    <tr key={x.clave} style={cambio ? { background: '#f6f8ff' } : undefined}>
+                    <tr key={x.clave} className={saliendo.has(x.clave) ? 'fila-saliendo' : undefined}>
                       <td>
                         <input
                           type="checkbox"
@@ -303,34 +377,64 @@ export function Asignar() {
                           }
                         />
                       </td>
-                      <td style={{ color: 'var(--gris)', whiteSpace: 'nowrap' }}>{fechaCorta(x.fila.fecha)}</td>
                       <td>
                         {x.fila.direccion}
-                        <div style={{ fontSize: 12, color: 'var(--gris)' }}>{x.fila.cliente} · {x.fila.idExterno || x.fila.idInterno}</div>
+                        <div style={{ fontSize: 12, color: 'var(--gris)' }}>
+                          {fechaCorta(x.fila.fecha)} · {x.fila.cliente} · {x.fila.idExterno || x.fila.idInterno}
+                        </div>
                       </td>
-                      <td>{z.localidad}{z.partido ? <div style={{ fontSize: 12, color: 'var(--gris)' }}>{z.partido}</div> : null}</td>
-                      <td>{z.partido ? <PDistancia d={z.distancia} /> : <span style={{ fontSize: 12, color: 'var(--ambar)' }}>fuera de zona</span>}</td>
+                      <td>
+                        {z.localidad}
+                        {z.partido ? <div style={{ fontSize: 12, color: 'var(--gris)' }}>{z.partido}</div> : null}
+                      </td>
+                      <td>
+                        {fuera && !x.existente ? (
+                          <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} title="Esta localidad no está en tus zonas: elegí corto o largo">
+                            {(['corto', 'largo'] as Distancia[]).map((d) => (
+                              <button
+                                key={d}
+                                className={elegida === d ? 'boton primario chico' : 'boton borde chico'}
+                                onClick={() => setDistancias((m) => ({ ...m, [x.clave]: d }))}
+                              >
+                                {d === 'corto' ? 'Corto' : 'Largo'}
+                              </button>
+                            ))}
+                          </span>
+                        ) : (
+                          <PDistancia d={x.existente?.distancia ?? z.distancia} />
+                        )}
+                      </td>
                       <td>{x.fila.estado}</td>
                       <td>
                         <select
                           className="campo"
                           style={{ minHeight: 34 }}
                           aria-label="Repartidor"
-                          value={destino(x)}
-                          onChange={(e) => setAsignacion((a) => ({ ...a, [x.clave]: e.target.value }))}
+                          value={x.existente?.repartidor_id ?? ''}
+                          disabled={guardando}
+                          onChange={(e) => asignar([x], e.target.value)}
                         >
-                          <option value="">Sin asignar</option>
+                          <option value="">{x.existente ? '—' : 'Asignar a…'}</option>
                           {repartidores.map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
                         </select>
-                        {x.existente && !cambio && (
-                          <div style={{ fontSize: 12, color: 'var(--verde)' }}>ya asignado a {nombreDe(porId.get(x.existente.repartidor_id))}</div>
+                        {x.existente && (
+                          <div style={{ fontSize: 12, display: 'flex', gap: 8 }}>
+                            <span style={{ color: 'var(--verde)' }}>{x.existente.estado === 'pendiente' ? 'asignado' : x.existente.estado}</span>
+                            {x.existente.estado === 'pendiente' && (
+                              <button className="enlace" style={{ fontSize: 12 }} onClick={() => quitar(x)}>quitar</button>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>
                   );
                 })}
                 {filas.length === 0 && (
-                  <tr><td colSpan={7} className="vacio">No hay envíos con estos filtros</td></tr>
+                  <tr>
+                    <td colSpan={6} className="vacio">
+                      {pestana === 'sin' && sinAsignar.length === 0 ? '🎉 No queda ninguno sin asignar' : 'No hay envíos con estos filtros'}
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

@@ -5,6 +5,7 @@ import { Alert, Image, Text, View } from 'react-native';
 import { agregarACola, guardarFotoLocal } from '../lib/cola';
 import { actualizarCarga, traerLocalidades } from '../lib/datos';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
+import { ParaQuien, destinoInicial } from '../ui/ParaQuien';
 import { mensajeError, supabase } from '../lib/supabase';
 import { confirmarSiRepetido } from '../lib/repetidos';
 import { useSesion } from '../lib/sesion';
@@ -32,6 +33,9 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
   });
 
   const [aviso, setAviso] = useState('');
+  // Admin: para quién es el paquete (por defecto, para él mismo).
+  const [destino, setDestino] = useState(() => (perfil ? destinoInicial(perfil.id) : ''));
+  const paraOtro = Boolean(perfil && destino && destino !== perfil.id);
 
   useEffect(() => {
     traerLocalidades().then(setZonas);
@@ -110,11 +114,13 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
       await agregarACola([
         {
           client_id,
-          repartidor_id: perfil.id,
+          repartidor_id: paraOtro ? destino : perfil.id,
           codigo: lectura?.codigo ?? null,
           ...v,
+          // Si el admin se lo asigna a otro, queda pendiente para que lo entregue ese repartidor.
+          estado: paraOtro ? 'pendiente' : v.estado,
           fecha_retiro: fecha,
-          fecha_entrega: v.estado === 'entregado' ? fecha : null,
+          fecha_entrega: !paraOtro && v.estado === 'entregado' ? fecha : null,
           foto_local,
           foto_hash: lectura?.huella ?? null,
           creado_en: new Date().toISOString(),
@@ -142,7 +148,8 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
             </View>
           </View>
         )}
-        <CamposCarga v={v} set={(cambios) => setV((a) => ({ ...a, ...cambios }))} zonas={zonas} />
+        <ParaQuien valor={destino} onChange={setDestino} />
+        <CamposCarga v={v} set={(cambios) => setV((a) => ({ ...a, ...cambios }))} zonas={zonas} conEstado={!paraOtro} />
         <Boton texto="Guardar" onPress={guardar} cargando={guardando} deshabilitado={!v.direccion.trim() && !lectura?.codigo} />
         <Text style={{ fontSize: 12, color: c.gris, textAlign: 'center' }}>Se guarda con fecha, hora y tu usuario. Sin señal, se sube después.</Text>
     </ConTeclado>

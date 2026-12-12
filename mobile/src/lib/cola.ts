@@ -96,7 +96,9 @@ async function subirUna(c: CargaLocal): Promise<void> {
     const archivo = new File(c.foto_local);
     if (archivo.exists) {
       const bytes = await archivo.bytes();
-      foto_path = `${c.repartidor_id}/${c.client_id}.jpg`;
+      // La foto va a la carpeta de quien la sube (si el admin carga para otro, va a la del admin).
+      const uid = (await supabase.auth.getSession()).data.session?.user.id ?? c.repartidor_id;
+      foto_path = `${uid}/${c.client_id}.jpg`;
       const { error } = await supabase.storage
         .from('etiquetas')
         .upload(foto_path, bytes.buffer as ArrayBuffer, { contentType: 'image/jpeg', upsert: true });

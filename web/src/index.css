@@ -113,3 +113,7 @@ th:last-child, td:last-child { padding-right: 16px; }
 
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--tinta); padding: 20px; }
 .login form { background: #fff; border-radius: 20px; padding: 28px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; }
+
+/* Asignar envíos: la fila asignada se va deslizando */
+@keyframes salir { to { opacity: 0; transform: translateX(40px); } }
+tr.fila-saliendo { animation: salir 0.35s ease forwards; background: var(--verde-suave); }

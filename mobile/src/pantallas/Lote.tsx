@@ -5,6 +5,7 @@ import { Alert, FlatList, Image, Modal, Pressable, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConTeclado } from '../ui/Teclado';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
+import { ParaQuien, destinoInicial } from '../ui/ParaQuien';
 import { agregarACola, guardarFotoLocal, leerCola } from '../lib/cola';
 import { actualizarCarga, cargasParaComparar, traerLocalidades } from '../lib/datos';
 import { leerFoto, type Lectura } from '../lib/lector';
@@ -43,6 +44,9 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
   const { perfil } = useSesion();
   const [zonas, setZonas] = useState<Localidad[]>([]);
   const [filas, setFilas] = useState<Fila[]>([]);
+  // Admin: para quién son estas fotos (por defecto, para él mismo).
+  const [destino, setDestino] = useState(() => (perfil ? destinoInicial(perfil.id) : ''));
+  const paraOtro = Boolean(perfil && destino && destino !== perfil.id);
   const [progreso, setProgreso] = useState<{ hechas: number; total: number } | null>(null);
   const [editando, setEditando] = useState<Fila | null>(null);
   const [filtro, setFiltro] = useState<'todas' | 'revisar'>('todas');
@@ -184,11 +188,13 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
         const client_id = randomUUID();
         items.push({
           client_id,
-          repartidor_id: perfil.id,
+          repartidor_id: paraOtro ? destino : perfil.id,
           codigo: f.lectura.codigo,
           ...f.v,
+          // Si el admin se las asigna a otro, quedan pendientes para ese repartidor.
+          estado: paraOtro ? ('pendiente' as const) : f.v.estado,
           fecha_retiro: fecha,
-          fecha_entrega: f.v.estado === 'entregado' ? fecha : null,
+          fecha_entrega: !paraOtro && f.v.estado === 'entregado' ? fecha : null,
           foto_local: await guardarFotoLocal(f.lectura.fotoUri, client_id),
           foto_hash: f.lectura.huella,
           creado_en: new Date(ahora + i).toISOString(),
@@ -229,6 +235,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
         contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 24 }}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
+            <ParaQuien valor={destino} onChange={setDestino} />
             <View style={{ backgroundColor: c.oscuro, borderRadius: 14, padding: 14, gap: 10 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text style={{ color: '#fff', fontWeight: '700' }}>
