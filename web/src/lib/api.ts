@@ -19,7 +19,15 @@ export async function cargasEntre(desde: string, hasta: string, repartidorId?: s
     res.push(...(data as Carga[]));
     if (!data || data.length < 1000) break;
   }
-  return res;
+  // Las fotos que cargó el admin sin repartidor no son de nadie todavía: se ven solo en Asignar envíos.
+  return res.filter((c) => !c.por_asignar);
+}
+
+/** Envíos que el admin cargó con foto y todavía no repartió. */
+export async function cargasSinAsignar(): Promise<Carga[]> {
+  const { data, error } = await supabase.from('cargas').select('*').eq('por_asignar', true).order('creado_en').range(0, 4999);
+  if (error) throw error;
+  return data as Carga[];
 }
 
 export const perfiles = () => todas<Perfil>(() => supabase.from('perfiles').select('*').order('nombre'));

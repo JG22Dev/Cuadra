@@ -5,7 +5,7 @@ import { Alert, FlatList, Image, Modal, Pressable, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConTeclado } from '../ui/Teclado';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
-import { ParaQuien, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
+import { ParaQuien, datosDeDestino, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
 import { aplicarCotejo, cargasPorCodigos, diferenciasCon, type DecisionCotejo } from '../lib/cotejo';
 import { agregarACola, guardarFotoLocal, leerCola } from '../lib/cola';
 import { actualizarCarga, cargasParaComparar, traerLocalidades } from '../lib/datos';
@@ -55,7 +55,7 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
   const [filas, setFilas] = useState<Fila[]>([]);
   // Admin: para quién son estas fotos (por defecto, para él mismo).
   const [destino, setDestino] = useState(() => (perfil ? destinoInicial(perfil.id) : ''));
-  const paraOtro = Boolean(perfil && destino && destino !== perfil.id);
+  const { paraOtro, sinAsignar, repartidor_id: idDestino } = datosDeDestino(destino, perfil?.id ?? '');
   const [progreso, setProgreso] = useState<{ hechas: number; total: number } | null>(null);
   const [editando, setEditando] = useState<Fila | null>(null);
   const [filtro, setFiltro] = useState<'todas' | 'revisar'>('todas');
@@ -224,7 +224,8 @@ export function Lote({ navigation }: PropsDe<'Lote'>) {
         const client_id = randomUUID();
         items.push({
           client_id,
-          repartidor_id: paraOtro ? destino : perfil.id,
+          repartidor_id: idDestino,
+          ...(sinAsignar ? { por_asignar: true } : {}),
           codigo: f.lectura.codigo,
           ...f.v,
           // Si el admin se las asigna a otro, quedan pendientes para ese repartidor.

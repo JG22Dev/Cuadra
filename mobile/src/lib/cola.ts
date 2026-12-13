@@ -24,6 +24,7 @@ export interface CargaLocal {
   foto_local: string | null;
   /** huella (md5) de la foto original, para detectar la misma foto dos veces */
   foto_hash?: string | null;
+  por_asignar?: boolean;
   creado_en: string;
   error?: string;
 }
@@ -112,6 +113,7 @@ async function subirUna(c: CargaLocal): Promise<void> {
     const { foto_hash: _h, ...sinHuella } = fila;
     ({ error } = await supabase.from('cargas').upsert({ ...sinHuella, foto_path }, { onConflict: 'client_id', ignoreDuplicates: true }));
   }
+  if (error && /por_asignar/.test(error.message ?? '')) throw new Error('Falta correr la migración 007 en Supabase para cargar envíos sin asignar.');
   if (error) throw error;
   if (c.foto_local) {
     try {

@@ -104,6 +104,9 @@ export function Liquidacion() {
     recargar();
   }
 
+  const [verNoMios, setVerNoMios] = useState(false);
+  const noMios = (datos?.colectas ?? []).filter((c) => c.lo_pago_yo === false).length;
+
   async function decidirExtra(id: string, loPagoYo: boolean) {
     const { error: e } = await supabase.from('colectas').update({ lo_pago_yo: loPagoYo }).eq('id', id);
     if (e) return alert(/lo_pago_yo/.test(e.message) ? 'Falta correr la migración 005 en Supabase.' : mensajeError(e));
@@ -318,6 +321,7 @@ export function Liquidacion() {
           </p>
           <div className="relleno" style={{ display: 'grid', gap: 8 }}>
             {[...(datos?.colectas ?? [])]
+              .filter((c) => verNoMios || c.lo_pago_yo !== false)
               .sort((a, b) => Number(a.lo_pago_yo !== null) - Number(b.lo_pago_yo !== null))
               .map((c) => (
                 <div key={c.id} style={{ border: '1px solid var(--borde-suave)', borderLeft: c.lo_pago_yo === null ? '4px solid var(--ambar)' : undefined, borderRadius: 10, padding: '8px 12px', fontSize: 14, display: 'grid', gap: 6 }}>
@@ -342,6 +346,11 @@ export function Liquidacion() {
                 </div>
               ))}
             {(datos?.colectas ?? []).length === 0 && <div className="vacio">Sin extras esta semana</div>}
+            {noMios > 0 && (
+              <button className="enlace" style={{ fontSize: 13, justifySelf: 'start' }} onClick={() => setVerNoMios((v) => !v)}>
+                {verNoMios ? 'Ocultar' : 'Ver'} {noMios === 1 ? 'el extra que no te corresponde' : `los ${noMios} extras que no te corresponden`}
+              </button>
+            )}
           </div>
           <details style={{ padding: '0 16px 16px' }}>
             <summary style={{ cursor: 'pointer', fontSize: 14, color: 'var(--azul)' }}>+ Anotar un extra que pagás vos</summary>

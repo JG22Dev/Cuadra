@@ -9,6 +9,16 @@ import { c } from './componentes';
 
 /** Último repartidor elegido: se recuerda mientras la app está abierta, para escanear varios seguidos. */
 let ultimoDestino: string | null = null;
+
+/** Valor especial: cargar las fotos ahora y repartirlas después (en el panel, Asignar envíos → Desde fotos). */
+export const SIN_ASIGNAR = 'sin-asignar';
+
+/** Cómo se guarda cada envío según el destino elegido. */
+export function datosDeDestino(destino: string, miId: string) {
+  const sinAsignar = destino === SIN_ASIGNAR;
+  const paraOtro = Boolean(destino && destino !== miId);
+  return { sinAsignar, paraOtro, repartidor_id: sinAsignar || !destino ? miId : destino };
+}
 export const destinoInicial = (miId: string) => ultimoDestino ?? miId;
 
 export function useEquipo(): Perfil[] {
@@ -38,7 +48,7 @@ export function ParaQuien({ valor, onChange }: { valor: string; onChange: (id: s
     <View style={{ gap: 6 }}>
       <Text style={{ fontSize: 13, fontWeight: '700', color: c.gris }}>¿PARA QUIÉN SON?</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {equipo.map((p) => {
+        {[{ id: SIN_ASIGNAR } as Perfil, ...equipo].map((p) => {
           const activo = p.id === valor;
           return (
             <Pressable
@@ -59,11 +69,16 @@ export function ParaQuien({ valor, onChange }: { valor: string; onChange: (id: s
                 borderColor: activo ? c.azul : c.borde,
               }}
             >
-              <Text style={{ color: activo ? '#fff' : c.tinta, fontWeight: '600' }}>{p.id === perfil.id ? 'Yo' : nombreCorto(p)}</Text>
+              <Text style={{ color: activo ? '#fff' : c.tinta, fontWeight: '600' }}>{p.id === SIN_ASIGNAR ? 'Sin asignar' : p.id === perfil.id ? 'Yo' : nombreCorto(p)}</Text>
             </Pressable>
           );
         })}
       </ScrollView>
+      {valor === SIN_ASIGNAR && (
+        <Text style={{ fontSize: 12, color: c.naranja }}>
+          Quedan guardados sin repartidor. Después los repartís desde el panel: Asignar envíos → Desde fotos.
+        </Text>
+      )}
       {elegido && elegido.id !== perfil.id && (
         <Text style={{ fontSize: 12, color: c.naranja }}>
           Se le asignan a {nombreCorto(elegido)} como pendientes: le aparecen en «Me faltan entregar».

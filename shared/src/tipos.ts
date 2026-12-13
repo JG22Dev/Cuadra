@@ -45,6 +45,8 @@ export interface Carga {
   /** cuándo el admin la revisó y la dio por buena (null = sin revisar) */
   revisado_en?: string | null;
   revisado_por?: string | null;
+  /** el admin la cargó con foto y todavía no se la dio a ningún repartidor */
+  por_asignar?: boolean;
   lat: number | null;
   lng: number | null;
   creado_en: string;

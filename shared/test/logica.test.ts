@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buscarDireccion,
   cambiosParaCorregir,
+  leerListado,
+  parsearRutaPdf,
+  textoPorColumnas,
   compararCarga,
   estaBien,
   buscarRepetidos,
@@ -175,5 +178,34 @@ describe('revisión de cargas', () => {
   it('carga solo con QR: falta la dirección', () => {
     const d = compararCarga({ ...base, direccion: '' }, { direccion: 'Brown 2200' });
     expect(d[0].campo).toBe('direccion');
+  });
+});
+
+describe('otros formatos de Cardinal', () => {
+  it('Excel de ruta', () => {
+    const tabla = [
+      ['Fecha', 'Estado', 'Ext. ID', 'Int. ID', 'Tipo Orden', 'Destino', 'Piso', 'Puerta', 'CP', 'Localidad', 'Nombre', 'Observación', 'Tipo Dest.', 'Chofer', 'Cliente', 'Cobro destino'],
+      ['10/12/2026 10:00:41', 'Entregado', '2000000000000001', 'AAA1', 'Flex', 'Calle Falsa 123, Don Bosco', null, null, '1877', 'Don Bosco', 'Ana', 'entre 1 y 2', 'Residencial', 'Javier  javier', 'TIENDA', null],
+      ['10/12/2026 11:00:00', 'Reprogramado', '2000000000000002', 'BBB2', 'Flex', 'Calle Inventada 9, Wilde', null, null, '1875', '', '', '', '', 'Javier javier', 'OTRA', null],
+    ];
+    const r = leerListado({ tabla });
+    expect(r?.formato).toBe('ruta-excel');
+    expect(r?.filas[0]).toMatchObject({ fecha: '2026-12-10', idExterno: '2000000000000001', direccion: 'Calle Falsa 123', localidad: 'Don Bosco', estadoNormal: 'entregado', chofer: 'Javier javier', observacion: 'Ana · entre 1 y 2' });
+    expect(r?.filas[1]).toMatchObject({ localidad: 'Wilde', estadoNormal: 'no_entregado' });
+  });
+  it('hoja de ruta en PDF, leída por columnas', () => {
+    const it = (str: string, x: number, y: number, pagina = 1) => ({ str, x, y, pagina });
+    const items = [
+      it('JAVIER JAVIER - 10/12/2026', 400, 800), it('PÁGINA 1', 450, 785),
+      it('Calle Uno 10, Quilmes', 20, 700), it('Calle Dos 20, Villa', 300, 700), it('Domínico, Buenos Aires', 300, 690),
+      it('INT. ID: I1', 20, 680), it('INT. ID: I2', 300, 670), it('EXT. ID: E1', 20, 670), it('EXT. ID: 16538', 300, 660),
+      it('Origen: ML', 20, 650), it('Origen: Tienda-Nube', 300, 640),
+    ];
+    const filas = parsearRutaPdf(textoPorColumnas(items));
+    expect(filas.map((f) => [f.idInterno, f.idExterno, f.direccion, f.localidad, f.tipo])).toEqual([
+      ['I1', 'E1', 'Calle Uno 10', 'Quilmes', 'Flex'],
+      ['I2', '16538', 'Calle Dos 20', 'Villa Domínico', 'Tienda-Nube'],
+    ]);
+    expect(filas[0]).toMatchObject({ chofer: 'JAVIER JAVIER', fecha: '2026-12-10', sinEstado: true });
   });
 });

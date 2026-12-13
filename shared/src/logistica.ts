@@ -20,6 +20,10 @@ export interface FilaLogistica {
   cp: string;
   estado: string; // tal cual viene: "Entregado", "En Reparto"…
   estadoNormal: EstadoLogistica;
+  /** el archivo no dice si se entregó (hoja de ruta en PDF): el estado no se compara */
+  sinEstado?: boolean;
+  /** observación del destinatario (entre calles, barrio, horario), si el archivo la trae */
+  observacion?: string;
 }
 
 const COLUMNAS = ['entrega', 'internalid', 'externalid', 'client', 'tipo', 'chofer', 'address', 'town', 'cp', 'status'];
@@ -57,8 +61,8 @@ export function normalizarEstado(estado: string): EstadoLogistica {
 }
 
 /** "04/12/26" → "2026-12-04" */
-function fechaDdMmAa(t: string): string {
-  const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+export function fechaDdMmAa(t: string): string {
+  const m = t.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s.*)?$/);
   if (!m) return '';
   const anio = m[3].length === 2 ? `20${m[3]}` : m[3];
   return `${anio}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;

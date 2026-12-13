@@ -1,19 +1,17 @@
 import { useMemo, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
-import readXlsxFile from 'read-excel-file/browser';
 import { cargasEntre, localidades, nombreDe, perfiles, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
+import { ERROR_FORMATO, NOMBRE_FORMATO, TIPOS_ACEPTADOS, leerArchivo } from '../lib/listados';
 import {
   cambiosParaCorregir,
   choferesDelListado,
   compararCarga,
   cruzarListado,
-  esListadoLogistica,
   estaBien,
   fechaCorta,
   fechasDelListado,
   filaACarga,
-  parsearListadoLogistica,
   type Carga,
   type Diferencia,
   type FilaLogistica,
@@ -27,14 +25,6 @@ interface Item {
   ref: Referencia;
   diferencias: Diferencia[];
   bien: boolean;
-}
-
-async function excelATexto(f: File): Promise<string> {
-  const hojas = await readXlsxFile(f);
-  return hojas
-    .flatMap((h) => h.data)
-    .map((fila) => fila.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';'))
-    .join('\n');
 }
 
 /** Las cargas que pueden corresponder al listado: por código, y las de esas fechas (para cruzar por dirección). */
@@ -81,7 +71,7 @@ export function Revisar() {
           partido: d.partido,
           distancia: d.partido ? d.distancia : undefined,
           tipo: d.tipo,
-          estado: d.estado,
+          estado: fila.sinEstado ? undefined : d.estado,
         };
         const diferencias = compararCarga(carga, ref);
         return { carga, fila, ref, diferencias, bien: estaBien(diferencias) };
@@ -94,14 +84,9 @@ export function Revisar() {
   const revisados = items.filter((x) => x.carga.revisado_en && (!deQuien || x.carga.repartidor_id === deQuien)).length;
   const repartidoresConCargas = [...new Set(items.map((x) => x.carga.repartidor_id))];
 
-  async function leer(texto: string, nombre: string) {
+  async function leer(l: FilaLogistica[], nombre: string) {
     setError('');
     setMensaje('');
-    if (!esListadoLogistica(texto)) {
-      setError('Ese archivo no tiene el formato del listado de la logística (columnas internalID, externalID, chofer, address, status).');
-      return;
-    }
-    const l = parsearListadoLogistica(texto);
     setOcupado(true);
     try {
       setCargas(await cargasDelListado(l));
@@ -119,7 +104,9 @@ export function Revisar() {
     const f = e.target.files?.[0];
     if (!f) return;
     try {
-      await leer(/\.xlsx$/i.test(f.name) ? await excelATexto(f) : await f.text(), f.name);
+      const r = await leerArchivo(f);
+      if (!r.formato) setError(ERROR_FORMATO);
+      else await leer(r.filas, `${f.name} (${NOMBRE_FORMATO[r.formato]})`);
     } catch (err) {
       setError(`No pude leer el archivo: ${mensajeError(err)}`);
     } finally {
@@ -180,12 +167,12 @@ export function Revisar() {
 
       <div className="tarjeta" style={{ border: '2px dashed #b9c0cb', padding: 18, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ flex: '1 1 300px' }}>
-          <div style={{ fontWeight: 600 }}>{nombreArchivo || 'Subí el listado de la logística (CSV o Excel)'}</div>
+          <div style={{ fontWeight: 600 }}>{nombreArchivo || 'Subí el listado de la logística (CSV, Excel o PDF de ruta)'}</div>
           <div style={{ fontSize: 13, color: 'var(--gris)' }}>El mismo archivo que exportás de Cardinal.</div>
         </div>
         <label className="boton primario" style={{ display: 'inline-flex', alignItems: 'center' }}>
           {ocupado && !listado.length ? 'Leyendo…' : nombreArchivo ? 'Cambiar archivo' : 'Elegir archivo'}
-          <input type="file" accept=".csv,.xlsx,.txt" onChange={subir} style={{ display: 'none' }} />
+          <input type="file" accept={TIPOS_ACEPTADOS} onChange={subir} style={{ display: 'none' }} />
         </label>
       </div>
 

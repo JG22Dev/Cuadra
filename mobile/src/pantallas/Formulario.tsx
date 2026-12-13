@@ -5,7 +5,7 @@ import { Alert, Image, Text, View } from 'react-native';
 import { agregarACola, guardarFotoLocal } from '../lib/cola';
 import { actualizarCarga, traerLocalidades } from '../lib/datos';
 import { fotosYaCargadas, recordarFotos } from '../lib/huella';
-import { ParaQuien, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
+import { ParaQuien, datosDeDestino, destinoInicial, nombreCorto, useEquipo } from '../ui/ParaQuien';
 import { aplicarCotejo, cargasPorCodigos, diferenciasCon, preguntarCotejo } from '../lib/cotejo';
 import { mensajeError, supabase } from '../lib/supabase';
 import { confirmarSiRepetido } from '../lib/repetidos';
@@ -37,7 +37,7 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
   const [aviso, setAviso] = useState('');
   // Admin: para quién es el paquete (por defecto, para él mismo).
   const [destino, setDestino] = useState(() => (perfil ? destinoInicial(perfil.id) : ''));
-  const paraOtro = Boolean(perfil && destino && destino !== perfil.id);
+  const { paraOtro, sinAsignar, repartidor_id: idDestino } = datosDeDestino(destino, perfil?.id ?? '');
 
   useEffect(() => {
     traerLocalidades().then(setZonas);
@@ -139,7 +139,8 @@ export function Formulario({ route, navigation }: PropsDe<'Formulario'>) {
       await agregarACola([
         {
           client_id,
-          repartidor_id: paraOtro ? destino : perfil.id,
+          repartidor_id: idDestino,
+          ...(sinAsignar ? { por_asignar: true } : {}),
           codigo: lectura?.codigo ?? null,
           ...v,
           // Si el admin se lo asigna a otro, queda pendiente para que lo entregue ese repartidor.

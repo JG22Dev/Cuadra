@@ -1,20 +1,19 @@
 import { useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
-import readXlsxFile from 'read-excel-file/browser';
 import { cargasEntre, nombreDe, perfiles, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
+import { NOMBRE_FORMATO, TIPOS_ACEPTADOS, leerArchivo } from '../lib/listados';
 import {
   choferesDelListado,
   compararCierre,
   cruzarListado,
-  esListadoLogistica,
   extraerCodigos,
   fechaCorta,
   fechaLarga,
   fechasDelListado,
   hoy,
-  parsearListadoLogistica,
   type Carga,
   type Cruce,
+  leerListado,
   type FilaLogistica,
 } from '../shared';
 import { Estado_, Kpi, PEstado } from '../ui/comun';
@@ -22,14 +21,6 @@ import { Estado_, Kpi, PEstado } from '../ui/comun';
 type Fuente = { tipo: 'listado'; filas: FilaLogistica[]; nombre: string } | { tipo: 'codigos'; codigos: string[]; nombre: string };
 
 /** Convierte un Excel en texto con ; para que lo lea el mismo lector que el CSV. */
-async function excelATexto(f: File): Promise<string> {
-  const hojas = await readXlsxFile(f);
-  return hojas
-    .flatMap((hoja) => hoja.data)
-    .map((fila) => fila.map((celda) => `"${String(celda ?? '').replace(/"/g, '""')}"`).join(';'))
-    .join('\n');
-}
-
 export function Cierre() {
   const [fecha, setFecha] = useState(hoy());
   const [fuente, setFuente] = useState<Fuente | null>(null);
@@ -61,9 +52,9 @@ export function Cierre() {
   const cruce = useMemo(() => (fuente?.tipo === 'listado' && datos ? cruzarListado(filasFiltradas, datos.cargas) : null), [fuente, filasFiltradas, datos]);
   const simple = useMemo(() => (fuente?.tipo === 'codigos' && datos ? compararCierre(fuente.codigos, datos.cargas) : null), [fuente, datos]);
 
-  function usarTexto(texto: string, nombre: string) {
-    if (esListadoLogistica(texto)) {
-      const filas = parsearListadoLogistica(texto);
+  function usarTexto(texto: string, nombre: string, leidas?: FilaLogistica[]) {
+    const filas = leidas?.length ? leidas : (leerListado({ texto })?.filas ?? []);
+    if (filas.length) {
       setFuente({ tipo: 'listado', filas, nombre });
       setChofer('');
       const fechas = fechasDelListado(filas);
@@ -81,8 +72,8 @@ export function Cierre() {
     if (!f) return;
     setLeyendo(true);
     try {
-      const texto = /\.xlsx$/i.test(f.name) ? await excelATexto(f) : await f.text();
-      usarTexto(texto, f.name);
+      const r = await leerArchivo(f);
+      usarTexto(r.texto, r.formato ? `${f.name} (${NOMBRE_FORMATO[r.formato]})` : f.name, r.filas);
     } catch (err) {
       alert(`No pude leer el archivo: ${mensajeError(err)}`);
     } finally {
@@ -148,7 +139,7 @@ export function Cierre() {
         </div>
         <label className="boton" style={{ display: 'inline-flex', alignItems: 'center' }}>
           {leyendo ? 'Leyendo…' : 'Elegir archivo'}
-          <input type="file" accept=".csv,.xlsx,.txt" onChange={subir} style={{ display: 'none' }} />
+          <input type="file" accept={TIPOS_ACEPTADOS} onChange={subir} style={{ display: 'none' }} />
         </label>
         <div style={{ display: 'flex', gap: 8, width: '100%' }}>
           <textarea className="campo" style={{ flex: 1, minHeight: 60, padding: 10 }} placeholder="…o pegá acá el listado o los códigos" aria-label="Pegar listado o códigos" value={pegado} onChange={(e) => setPegado(e.target.value)} />

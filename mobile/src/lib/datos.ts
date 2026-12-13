@@ -26,7 +26,7 @@ export async function cargasEntre(repartidorId: string, desde: string, hasta: st
     .lte('fecha_retiro', hasta)
     .order('creado_en', { ascending: false });
   if (error) throw error;
-  return data as Carga[];
+  return (data as Carga[]).filter((c) => !c.por_asignar);
 }
 
 /** Paquetes que siguen sin entregar (de cualquier fecha). */
@@ -38,7 +38,7 @@ export async function cargasPendientes(repartidorId: string): Promise<Carga[]> {
     .in('estado', ['ausente', 'pendiente', 'rechazado'])
     .order('fecha_retiro', { ascending: true });
   if (error) throw error;
-  return data as Carga[];
+  return (data as Carga[]).filter((c) => !c.por_asignar);
 }
 
 /** Cargas con el mismo código (cualquier fecha) o del mismo día, para avisar de repetidos. */

@@ -54,7 +54,7 @@ async function traer(desde: string, hasta: string): Promise<Datos> {
     new Map((filas ?? []).map((t) => [t.repartidor_id, { corto: Number(t.corto), largo: Number(t.largo), sabado: Number(t.sabado) }]));
   return {
     equipo: eq.data as Perfil[],
-    cargas: ca.data as Carga[],
+    cargas: (ca.data as Carga[]).filter((x) => !x.por_asignar),
     extras: ex.data as Colecta[],
     adelantos: ad.data as Adelanto[],
     pagos: pa.data as Pago[],
@@ -227,7 +227,7 @@ export function Equipo() {
                       ))}
                     </>
                   )}
-                  {f.extras.map((e) => {
+                  {f.extras.filter((e) => e.lo_pago_yo !== false).map((e) => {
                     const adm = estadoAdmin(e);
                     return (
                       <View key={e.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
@@ -250,6 +250,11 @@ export function Equipo() {
                       </View>
                     );
                   })}
+                  {f.extras.some((e) => e.lo_pago_yo === false) && (
+                    <Text style={s.filaSub}>
+                      {f.extras.filter((e) => e.lo_pago_yo === false).length} extra(s) que no te corresponden: ocultos (no se suman).
+                    </Text>
+                  )}
                   {periodo === 'semana' && !f.pago && !f.sinTarifa && f.l.aPagar > 0 && (
                     <Boton texto={`Marcar pagado ${pesos(f.l.aPagar)}`} tipo="borde" onPress={() => marcarPagado(f)} estilo={{ minHeight: 44 }} />
                   )}
