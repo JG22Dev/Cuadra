@@ -3,6 +3,7 @@ import { useState, type DragEvent } from 'react';
 import { expandirArchivos, leerFotoCompu, type FotoLeida } from '../lib/fotosCompu';
 import { localidades, nombreDe, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
+import { Miniatura, useEnlaceLocal } from '../ui/VistaFoto';
 import { hoy, type Carga, type Distancia, type Perfil } from '../shared';
 
 interface Fila {
@@ -242,7 +243,10 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                     }}
                   >
                     <td style={{ fontSize: 12 }}>
-                      {f.nombre}
+                      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <MiniaturaLocal datos={f.leida?.jpeg} titulo={f.leida?.direccion || f.nombre} />
+                        <span>{f.nombre}</span>
+                      </span>
                       {f.leida?.codigo && <div style={{ color: 'var(--gris)' }}>{f.leida.codigo}</div>}
                     </td>
                     <td>
@@ -355,4 +359,8 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
       )}
     </section>
   );
+}
+
+function MiniaturaLocal({ datos, titulo }: { datos?: Blob; titulo: string }) {
+  return <Miniatura src={useEnlaceLocal(datos)} titulo={titulo} />;
 }

@@ -17,6 +17,7 @@ import {
 } from '../shared';
 import { PDistancia } from '../ui/comun';
 import { SubirFotos } from './SubirFotos';
+import { Miniatura, VisorFotos, useEnlacesFotos } from '../ui/VistaFoto';
 
 interface Item {
   c: Carga;
@@ -93,6 +94,7 @@ export function AsignarFotos({
       }),
     [cargas, otros],
   );
+  const enlaces = useEnlacesFotos(items.flatMap((x) => [x.c.foto_path, x.otro?.foto_path]));
   const zonaDe = (c: Carga) => c.partido || c.localidad || 'Sin zona';
   const zonas = [...new Set(items.map((x) => zonaDe(x.c)))].sort();
   const visibles = items.filter((x) => {
@@ -190,17 +192,10 @@ export function AsignarFotos({
     );
   }
 
-  async function verFoto(c: Carga) {
-    if (!c.foto_path) return;
-    const { data, error: e } = await supabase.storage.from('etiquetas').createSignedUrl(c.foto_path, 600);
-    if (e || !data) return setError(e ? mensajeError(e) : 'No se encontró la foto');
-    window.open(data.signedUrl, '_blank', 'noopener');
-  }
-
   if (cargas === null) return <div className="tarjeta relleno">Cargando las fotos sin asignar…</div>;
 
   return (
-    <>
+    <VisorFotos>
       <SubirFotos repartidores={repartidores} yaCargadas={cargas} alGuardar={cargar} />
       {error && (
         <div className="tarjeta relleno" style={{ color: 'var(--rojo, #b3261e)' }}>
@@ -277,6 +272,24 @@ export function AsignarFotos({
                       flexWrap: 'wrap',
                     }}
                   >
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--gris)' }}>
+                        <Miniatura
+                          src={x.c.foto_path ? enlaces.get(x.c.foto_path) : null}
+                          titulo={`Tu foto · ${x.c.direccion || x.c.codigo}`}
+                          tam={56}
+                        />
+                        <div>tuya</div>
+                      </div>
+                      <div style={{ textAlign: 'center', fontSize: 11, color: 'var(--gris)' }}>
+                        <Miniatura
+                          src={otro.foto_path ? enlaces.get(otro.foto_path) : null}
+                          titulo={`Foto de ${nombreDe(porId.get(otro.repartidor_id))} · ${otro.direccion || otro.codigo}`}
+                          tam={56}
+                        />
+                        <div>{nombreDe(porId.get(otro.repartidor_id)).split(' ')[0]}</div>
+                      </div>
+                    </div>
                     <div style={{ flex: '1 1 260px' }}>
                       <div style={{ fontWeight: 600 }}>{x.c.direccion || otro.direccion || x.c.codigo}</div>
                       <div style={{ fontSize: 12, color: 'var(--gris)' }}>
@@ -381,6 +394,7 @@ export function AsignarFotos({
               <thead>
                 <tr>
                   <th style={{ width: 36 }}></th>
+                  <th style={{ width: 56 }}>Foto</th>
                   <th>Dirección</th>
                   <th>Zona</th>
                   <th>Distancia</th>
@@ -406,6 +420,9 @@ export function AsignarFotos({
                       />
                     </td>
                     <td>
+                      <Miniatura src={x.c.foto_path ? enlaces.get(x.c.foto_path) : null} titulo={x.c.direccion || x.c.codigo || 'Etiqueta'} />
+                    </td>
+                    <td>
                       {x.c.direccion || <span style={{ color: 'var(--ambar)' }}>Solo QR (sin dirección)</span>}
                       <div
                         style={{
@@ -418,11 +435,6 @@ export function AsignarFotos({
                         <span>
                           {fechaCorta(x.c.fecha_retiro)} · {x.c.codigo ?? 'sin código'}
                         </span>
-                        {x.c.foto_path && (
-                          <button className="enlace" style={{ fontSize: 12 }} onClick={() => verFoto(x.c)}>
-                            ver foto
-                          </button>
-                        )}
                         <button className="enlace" style={{ fontSize: 12 }} onClick={() => borrar(x.c)}>
                           borrar
                         </button>
@@ -470,7 +482,7 @@ export function AsignarFotos({
                 ))}
                 {libres.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="vacio">
+                    <td colSpan={6} className="vacio">
                       No hay fotos libres con estos filtros
                     </td>
                   </tr>
@@ -480,6 +492,6 @@ export function AsignarFotos({
           </section>
         </>
       )}
-    </>
+    </VisorFotos>
   );
 }
