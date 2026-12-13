@@ -33,7 +33,10 @@ async function cargasDelListado(l: FilaLogistica[]): Promise<Carga[]> {
   const fechas = fechasDelListado(l);
   const res: Carga[] = [];
   for (let i = 0; i < codigos.length; i += 200) {
-    const { data, error } = await supabase.from('cargas').select('*').in('codigo', codigos.slice(i, i + 200));
+    const { data, error } = await supabase
+      .from('cargas')
+      .select('*')
+      .in('codigo', codigos.slice(i, i + 200));
     if (error) throw error;
     res.push(...(data as Carga[]));
   }
@@ -125,7 +128,10 @@ export function Revisar() {
       const actualizadas = new Map<string, Partial<Carga>>();
       const simples = xs.filter((x) => !corregir || x.bien).map((x) => x.carga.id);
       for (let i = 0; i < simples.length; i += 200) {
-        const { error: e } = await supabase.from('cargas').update(marca).in('id', simples.slice(i, i + 200));
+        const { error: e } = await supabase
+          .from('cargas')
+          .update(marca)
+          .in('id', simples.slice(i, i + 200));
         if (e) throw e;
       }
       for (const id of simples) actualizadas.set(id, marca);
@@ -165,7 +171,10 @@ export function Revisar() {
       </div>
       <Estado_ cargando={equipo.cargando || zonas.cargando} error={error || equipo.error || zonas.error} />
 
-      <div className="tarjeta" style={{ border: '2px dashed #b9c0cb', padding: 18, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div
+        className="tarjeta"
+        style={{ border: '2px dashed #b9c0cb', padding: 18, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}
+      >
         <div style={{ flex: '1 1 300px' }}>
           <div style={{ fontWeight: 600 }}>{nombreArchivo || 'Subí el listado de la logística (CSV, Excel o PDF de ruta)'}</div>
           <div style={{ fontSize: 13, color: 'var(--gris)' }}>El mismo archivo que exportás de Cardinal.</div>
@@ -183,14 +192,22 @@ export function Revisar() {
               Repartidor
               <select className="campo" value={deQuien} onChange={(e) => setDeQuien(e.target.value)}>
                 <option value="">Todos</option>
-                {repartidoresConCargas.map((id) => <option key={id} value={id}>{nombreDe(porId.get(id))}</option>)}
+                {repartidoresConCargas.map((id) => (
+                  <option key={id} value={id}>
+                    {nombreDe(porId.get(id))}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="etiqueta" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               Chofer en la logística
               <select className="campo" value={chofer} onChange={(e) => setChofer(e.target.value)}>
                 <option value="">Todos</option>
-                {choferesDelListado(listado).map((c) => <option key={c} value={c}>{c}</option>)}
+                {choferesDelListado(listado).map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
               </select>
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
@@ -276,7 +293,10 @@ export function Revisar() {
                       {x.carga.direccion}
                       {x.carga.localidad ? `, ${x.carga.localidad}` : ''} · {quien(x.carga)}
                       {x.diferencias.length > 0 && (
-                        <span style={{ color: 'var(--gris)' }}> · estado: {x.diferencias[0].cargado} en Cuadra, {x.diferencias[0].correcto} en la logística</span>
+                        <span style={{ color: 'var(--gris)' }}>
+                          {' '}
+                          · estado: {x.diferencias[0].cargado} en Cuadra, {x.diferencias[0].correcto} en la logística
+                        </span>
                       )}
                     </li>
                   ))}

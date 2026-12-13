@@ -167,14 +167,24 @@ export function Mapa() {
               </div>
               {ubicando && (
                 <div style={{ height: 6, background: 'var(--borde-suave)', borderRadius: 3 }}>
-                  <div style={{ height: 6, borderRadius: 3, background: 'var(--azul)', width: `${(100 * ubicando.hechas) / Math.max(1, ubicando.total)}%` }} />
+                  <div
+                    style={{
+                      height: 6,
+                      borderRadius: 3,
+                      background: 'var(--azul)',
+                      width: `${(100 * ubicando.hechas) / Math.max(1, ubicando.total)}%`,
+                    }}
+                  />
                 </div>
               )}
               {!ubicando && (
-                <button className="boton borde" onClick={() => ubicar(sinUbicacion)}>Reintentar</button>
+                <button className="boton borde" onClick={() => ubicar(sinUbicacion)}>
+                  Reintentar
+                </button>
               )}
               <span style={{ fontSize: 12, color: 'var(--gris)' }}>
-                Se ubican solas. Las direcciones nuevas tardan 1 segundo cada una (es el límite del mapa gratis); después quedan guardadas y aparecen al instante.
+                Se ubican solas. Las direcciones nuevas tardan 1 segundo cada una (es el límite del mapa gratis); después quedan guardadas y aparecen
+                al instante.
               </span>
             </div>
           )}
@@ -182,7 +192,10 @@ export function Mapa() {
 
         <div className="principal tarjeta" style={{ overflow: 'hidden', minHeight: 560 }}>
           <MapContainer center={CENTRO} zoom={12} style={{ height: 600, width: '100%' }} scrollWheelZoom>
-            <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
             {conUbicacion.map((c) => {
               const col = color(c.repartidor_id);
               const ok = c.estado === 'entregado';

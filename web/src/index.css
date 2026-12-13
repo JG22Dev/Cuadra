@@ -135,3 +135,14 @@ tr.fila-saliendo { animation: salir 0.35s ease forwards; background: var(--verde
 .visor-marco.con-zoom { overflow: auto; align-items: flex-start; justify-content: flex-start; }
 .visor-marco.con-zoom img { max-width: none; max-height: none; width: 200%; cursor: zoom-out; }
 @keyframes aparecer { from { opacity: 0; } }
+
+/* Ventanita para editar un envío */
+.editor { margin: auto; width: min(980px, 96vw); max-height: 94vh; background: var(--fondo-tarjeta, #fff); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4); }
+.editor-cabeza { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--borde-suave, #e3e7ee); }
+.editor-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; padding: 16px; overflow: auto; }
+.editor-foto { background: #f1f3f6; border-radius: 12px; min-height: 260px; max-height: 70vh; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.editor-foto img { max-width: 100%; max-height: 70vh; object-fit: contain; cursor: zoom-in; }
+.editor-foto.con-zoom { overflow: auto; align-items: flex-start; justify-content: flex-start; }
+.editor-foto.con-zoom img { max-width: none; max-height: none; width: 220%; cursor: zoom-out; }
+.editor-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
+@media (max-width: 760px) { .editor-cuerpo, .editor-campos { grid-template-columns: 1fr; } }

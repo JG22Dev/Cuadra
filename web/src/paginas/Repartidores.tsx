@@ -73,7 +73,15 @@ export function Repartidores() {
           <h2>Equipo · {activos} activos</h2>
           <table style={{ minWidth: 640 }}>
             <thead>
-              <tr><th>Nombre</th><th>Usuario</th><th>Teléfono</th><th>Rol</th><th>Paquetes del mes</th><th>Estado</th><th>Acciones</th></tr>
+              <tr>
+                <th>Nombre</th>
+                <th>Usuario</th>
+                <th>Teléfono</th>
+                <th>Rol</th>
+                <th>Paquetes del mes</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
             </thead>
             <tbody>
               {(datos ?? []).map((p) => (
@@ -88,9 +96,13 @@ export function Repartidores() {
                     {p.debe_cambiar_password && p.activo && <div style={{ fontSize: 12, color: 'var(--gris)' }}>todavía no cambió la contraseña</div>}
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="enlace" onClick={() => nuevaPassword(p)}>Nueva contraseña</button>
+                    <button className="enlace" onClick={() => nuevaPassword(p)}>
+                      Nueva contraseña
+                    </button>
                     {' · '}
-                    <button className="enlace" onClick={() => activar(p)}>{p.activo ? 'Desactivar' : 'Activar'}</button>
+                    <button className="enlace" onClick={() => activar(p)}>
+                      {p.activo ? 'Desactivar' : 'Activar'}
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -101,13 +113,30 @@ export function Repartidores() {
         <form className="tarjeta form lateral" onSubmit={crear}>
           <h2 style={{ fontSize: 18 }}>Nuevo repartidor</h2>
           <div className="fila-form">
-            <label className="etiqueta">Nombre<input className="campo" value={form.nombre} onChange={set('nombre')} required /></label>
-            <label className="etiqueta">Apellido<input className="campo" value={form.apellido} onChange={set('apellido')} /></label>
+            <label className="etiqueta">
+              Nombre
+              <input className="campo" value={form.nombre} onChange={set('nombre')} required />
+            </label>
+            <label className="etiqueta">
+              Apellido
+              <input className="campo" value={form.apellido} onChange={set('apellido')} />
+            </label>
           </div>
-          <label className="etiqueta">Teléfono<input className="campo" value={form.telefono} onChange={set('telefono')} placeholder="11 …" /></label>
+          <label className="etiqueta">
+            Teléfono
+            <input className="campo" value={form.telefono} onChange={set('telefono')} placeholder="11 …" />
+          </label>
           <label className="etiqueta">
             Usuario
-            <input className="campo" value={form.usuario} onChange={set('usuario')} placeholder="ej: zoe" required pattern="[A-Za-z0-9._\-]{3,30}" title="Entre 3 y 30 letras o números, sin espacios" />
+            <input
+              className="campo"
+              value={form.usuario}
+              onChange={set('usuario')}
+              placeholder="ej: zoe"
+              required
+              pattern="[A-Za-z0-9._\-]{3,30}"
+              title="Entre 3 y 30 letras o números, sin espacios"
+            />
           </label>
           <label className="etiqueta">
             Contraseña provisoria
@@ -123,7 +152,9 @@ export function Repartidores() {
           </label>
           {errorForm && <div className="error">{errorForm}</div>}
           {mensaje && <div style={{ color: 'var(--verde)', fontSize: 14 }}>{mensaje}</div>}
-          <button className="boton primario" disabled={enviando}>{enviando ? 'Creando…' : 'Crear usuario'}</button>
+          <button className="boton primario" disabled={enviando}>
+            {enviando ? 'Creando…' : 'Crear usuario'}
+          </button>
         </form>
       </div>
     </>

@@ -49,7 +49,10 @@ export function Cierre() {
     return fuente.filas.filter((f) => (todasLasFechas || f.fecha === fecha) && (!chofer || f.chofer === chofer));
   }, [fuente, fecha, chofer, todasLasFechas]);
 
-  const cruce = useMemo(() => (fuente?.tipo === 'listado' && datos ? cruzarListado(filasFiltradas, datos.cargas) : null), [fuente, filasFiltradas, datos]);
+  const cruce = useMemo(
+    () => (fuente?.tipo === 'listado' && datos ? cruzarListado(filasFiltradas, datos.cargas) : null),
+    [fuente, filasFiltradas, datos],
+  );
   const simple = useMemo(() => (fuente?.tipo === 'codigos' && datos ? compararCierre(fuente.codigos, datos.cargas) : null), [fuente, datos]);
 
   function usarTexto(texto: string, nombre: string, leidas?: FilaLogistica[]) {
@@ -85,8 +88,7 @@ export function Cierre() {
   async function cerrar() {
     if (!fuente) return;
     const { data: u } = await supabase.auth.getUser();
-    const codigos =
-      fuente.tipo === 'listado' ? filasFiltradas.map((f) => f.idExterno || f.idInterno).filter(Boolean) : fuente.codigos;
+    const codigos = fuente.tipo === 'listado' ? filasFiltradas.map((f) => f.idExterno || f.idInterno).filter(Boolean) : fuente.codigos;
     const resumen = cruce
       ? {
           coinciden: cruce.coinciden.length,
@@ -98,7 +100,12 @@ export function Cierre() {
           chofer: chofer || 'todos',
         }
       : simple
-        ? { coinciden: simple.coinciden.length, faltanCargar: simple.faltanCargar.length, noEntregados: simple.noEntregados.length, fueraDeLista: simple.fueraDeLista.length }
+        ? {
+            coinciden: simple.coinciden.length,
+            faltanCargar: simple.faltanCargar.length,
+            noEntregados: simple.noEntregados.length,
+            fueraDeLista: simple.fueraDeLista.length,
+          }
         : {};
     const { error: e } = await supabase.from('cierres').upsert({
       fecha,
@@ -126,12 +133,21 @@ export function Cierre() {
       </div>
       <Estado_ cargando={cargando && !datos} error={error} />
 
-      {datos?.cierre && <div className="aviso">Este día ya se cerró el {new Date(datos.cierre.cerrado_en).toLocaleString('es-AR')}. Podés subir otro listado para volver a compararlo.</div>}
+      {datos?.cierre && (
+        <div className="aviso">
+          Este día ya se cerró el {new Date(datos.cierre.cerrado_en).toLocaleString('es-AR')}. Podés subir otro listado para volver a compararlo.
+        </div>
+      )}
 
-      <div className="tarjeta" style={{ border: '2px dashed #b9c0cb', padding: 18, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+      <div
+        className="tarjeta"
+        style={{ border: '2px dashed #b9c0cb', padding: 18, display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}
+      >
         <div style={{ flex: '1 1 300px' }}>
           <div style={{ fontWeight: 600 }}>
-            {fuente ? `${fuente.nombre} · ${fuente.tipo === 'listado' ? `${fuente.filas.length} envíos` : `${fuente.codigos.length} códigos`}` : 'Subí el listado de la logística'}
+            {fuente
+              ? `${fuente.nombre} · ${fuente.tipo === 'listado' ? `${fuente.filas.length} envíos` : `${fuente.codigos.length} códigos`}`
+              : 'Subí el listado de la logística'}
           </div>
           <div style={{ fontSize: 13, color: 'var(--gris)' }}>
             El CSV que exportás de Cardinal (con internalID, externalID, chofer, address, status) o un Excel. También podés pegar códigos sueltos.
@@ -142,8 +158,17 @@ export function Cierre() {
           <input type="file" accept={TIPOS_ACEPTADOS} onChange={subir} style={{ display: 'none' }} />
         </label>
         <div style={{ display: 'flex', gap: 8, width: '100%' }}>
-          <textarea className="campo" style={{ flex: 1, minHeight: 60, padding: 10 }} placeholder="…o pegá acá el listado o los códigos" aria-label="Pegar listado o códigos" value={pegado} onChange={(e) => setPegado(e.target.value)} />
-          <button className="boton" onClick={() => usarTexto(pegado, 'Pegado')} disabled={!pegado.trim()}>Usar</button>
+          <textarea
+            className="campo"
+            style={{ flex: 1, minHeight: 60, padding: 10 }}
+            placeholder="…o pegá acá el listado o los códigos"
+            aria-label="Pegar listado o códigos"
+            value={pegado}
+            onChange={(e) => setPegado(e.target.value)}
+          />
+          <button className="boton" onClick={() => usarTexto(pegado, 'Pegado')} disabled={!pegado.trim()}>
+            Usar
+          </button>
         </div>
       </div>
 
@@ -153,7 +178,11 @@ export function Cierre() {
             Chofer en la logística
             <select className="campo" value={chofer} onChange={(e) => setChofer(e.target.value)}>
               <option value="">Todos</option>
-              {choferesDelListado(fuente.filas).map((c) => <option key={c} value={c}>{c}</option>)}
+              {choferesDelListado(fuente.filas).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
             </select>
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
@@ -175,19 +204,67 @@ export function Cierre() {
             <Kpi t="Fuera del listado" v={cruce.fueraDeLista.length} nota="Particulares o de otro chofer" />
           </div>
 
-          <Seccion titulo="Entregado en la logística, sin cargar en Cuadra" filas={cruce.entregadoSinCargar} vacio="" render={(x) => [x.fila.idExterno || x.fila.idInterno, x.fila.direccionCompleta, x.fila.chofer || '—', x.fila.estado]} columnas={['Código', 'Dirección', 'Chofer (logística)', 'Estado logística']} />
-          <Seccion titulo="Cargado como entregado, pero en la logística figura distinto" filas={cruce.estadoDistinto} vacio="" render={(x) => [x.fila.idExterno || x.fila.idInterno, dir(x.carga!), repartidor(x.carga), x.fila.estado]} columnas={['Código', 'Dirección', 'Repartidor', 'Estado logística']} />
-          <Seccion titulo="Cancelados en la logística que alguien cargó" filas={cruce.canceladosConCarga} vacio="" render={(x) => [x.fila.idExterno || x.fila.idInterno, dir(x.carga!), repartidor(x.carga), <PEstado key="e" e={x.carga!.estado} />]} columnas={['Código', 'Dirección', 'Repartidor', 'En Cuadra']} />
-          <Seccion titulo="No entregados según Cuadra" filas={cruce.noEntregados} vacio="" render={(x) => [x.fila.idExterno || x.fila.idInterno, dir(x.carga!), repartidor(x.carga), <PEstado key="e" e={x.carga!.estado} />, x.fila.estado]} columnas={['Código', 'Dirección', 'Repartidor', 'En Cuadra', 'Estado logística']} />
-          <Seccion titulo="En curso o reprogramados en la logística (sin cargar)" filas={cruce.pendientesLogistica} vacio="" render={(x) => [x.fila.idExterno || x.fila.idInterno, x.fila.direccionCompleta, x.fila.chofer || '—', x.fila.estado]} columnas={['Código', 'Dirección', 'Chofer (logística)', 'Estado logística']} />
+          <Seccion
+            titulo="Entregado en la logística, sin cargar en Cuadra"
+            filas={cruce.entregadoSinCargar}
+            vacio=""
+            render={(x) => [x.fila.idExterno || x.fila.idInterno, x.fila.direccionCompleta, x.fila.chofer || '—', x.fila.estado]}
+            columnas={['Código', 'Dirección', 'Chofer (logística)', 'Estado logística']}
+          />
+          <Seccion
+            titulo="Cargado como entregado, pero en la logística figura distinto"
+            filas={cruce.estadoDistinto}
+            vacio=""
+            render={(x) => [x.fila.idExterno || x.fila.idInterno, dir(x.carga!), repartidor(x.carga), x.fila.estado]}
+            columnas={['Código', 'Dirección', 'Repartidor', 'Estado logística']}
+          />
+          <Seccion
+            titulo="Cancelados en la logística que alguien cargó"
+            filas={cruce.canceladosConCarga}
+            vacio=""
+            render={(x) => [x.fila.idExterno || x.fila.idInterno, dir(x.carga!), repartidor(x.carga), <PEstado key="e" e={x.carga!.estado} />]}
+            columnas={['Código', 'Dirección', 'Repartidor', 'En Cuadra']}
+          />
+          <Seccion
+            titulo="No entregados según Cuadra"
+            filas={cruce.noEntregados}
+            vacio=""
+            render={(x) => [
+              x.fila.idExterno || x.fila.idInterno,
+              dir(x.carga!),
+              repartidor(x.carga),
+              <PEstado key="e" e={x.carga!.estado} />,
+              x.fila.estado,
+            ]}
+            columnas={['Código', 'Dirección', 'Repartidor', 'En Cuadra', 'Estado logística']}
+          />
+          <Seccion
+            titulo="En curso o reprogramados en la logística (sin cargar)"
+            filas={cruce.pendientesLogistica}
+            vacio=""
+            render={(x) => [x.fila.idExterno || x.fila.idInterno, x.fila.direccionCompleta, x.fila.chofer || '—', x.fila.estado]}
+            columnas={['Código', 'Dirección', 'Chofer (logística)', 'Estado logística']}
+          />
           {cruce.fueraDeLista.length > 0 && (
             <section className="tarjeta tabla">
               <h2>Cargados en Cuadra que no están en el listado ({cruce.fueraDeLista.length})</h2>
               <table style={{ minWidth: 640 }}>
-                <thead><tr><th>Código</th><th>Dirección</th><th>Repartidor</th><th>Tipo</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Dirección</th>
+                    <th>Repartidor</th>
+                    <th>Tipo</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {cruce.fueraDeLista.map((c) => (
-                    <tr key={c.id}><td style={{ color: 'var(--gris)' }}>{c.codigo ?? '—'}</td><td>{dir(c)}</td><td>{repartidor(c)}</td><td>{c.tipo === 'particular' ? 'Particular' : 'Flex/Turbo'}</td></tr>
+                    <tr key={c.id}>
+                      <td style={{ color: 'var(--gris)' }}>{c.codigo ?? '—'}</td>
+                      <td>{dir(c)}</td>
+                      <td>{repartidor(c)}</td>
+                      <td>{c.tipo === 'particular' ? 'Particular' : 'Flex/Turbo'}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -199,7 +276,8 @@ export function Cierre() {
               <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 14 }}>
                 {cruce.coinciden.map((x) => (
                   <li key={x.carga!.id}>
-                    {x.fila.direccionCompleta} · {repartidor(x.carga)} <span style={{ color: 'var(--gris)' }}>({x.por === 'codigo' ? 'por código' : 'por dirección'})</span>
+                    {x.fila.direccionCompleta} · {repartidor(x.carga)}{' '}
+                    <span style={{ color: 'var(--gris)' }}>({x.por === 'codigo' ? 'por código' : 'por dirección'})</span>
                   </li>
                 ))}
               </ul>
@@ -219,23 +297,50 @@ export function Cierre() {
 
       {fuente && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button className="boton primario" onClick={cerrar}>Cerrar el día</button>
+          <button className="boton primario" onClick={cerrar}>
+            Cerrar el día
+          </button>
         </div>
       )}
     </>
   );
 }
 
-function Seccion({ titulo, filas, columnas, render }: { titulo: string; filas: Cruce[]; columnas: string[]; vacio: string; render: (x: Cruce) => ReactNode[] }) {
+function Seccion({
+  titulo,
+  filas,
+  columnas,
+  render,
+}: {
+  titulo: string;
+  filas: Cruce[];
+  columnas: string[];
+  vacio: string;
+  render: (x: Cruce) => ReactNode[];
+}) {
   if (filas.length === 0) return null;
   return (
     <section className="tarjeta tabla">
-      <h2>{titulo} ({filas.length})</h2>
+      <h2>
+        {titulo} ({filas.length})
+      </h2>
       <table style={{ minWidth: 640 }}>
-        <thead><tr>{columnas.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+        <thead>
+          <tr>
+            {columnas.map((c) => (
+              <th key={c}>{c}</th>
+            ))}
+          </tr>
+        </thead>
         <tbody>
           {filas.map((x, i) => (
-            <tr key={i}>{render(x).map((v, j) => <td key={j} style={j === 0 ? { color: 'var(--gris)' } : undefined}>{v}</td>)}</tr>
+            <tr key={i}>
+              {render(x).map((v, j) => (
+                <td key={j} style={j === 0 ? { color: 'var(--gris)' } : undefined}>
+                  {v}
+                </td>
+              ))}
+            </tr>
           ))}
         </tbody>
       </table>

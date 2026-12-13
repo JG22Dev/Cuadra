@@ -47,7 +47,9 @@ export function Liquidacion() {
         const mias = datos.mias.get(p.id) ?? null;
         // Se paga con TUS tarifas; si todavía no le cargaste, con las que puso él.
         const tarifas = mias ?? deEl;
-        const distintas = Boolean(mias && (mias.corto !== deEl.corto || mias.largo !== deEl.largo || mias.sabado !== deEl.sabado) && (deEl.corto || deEl.largo));
+        const distintas = Boolean(
+          mias && (mias.corto !== deEl.corto || mias.largo !== deEl.largo || mias.sabado !== deEl.sabado) && (deEl.corto || deEl.largo),
+        );
         const l = liquidar(cargas, tarifas, colectas, adelantos);
         const particulares = cargas.filter((c) => c.estado === 'entregado' && c.tipo === 'particular').length;
         const pago = datos.pagos.find((x) => x.repartidor_id === p.id);
@@ -120,9 +122,10 @@ export function Liquidacion() {
     recargar();
   }
 
-
   async function marcarPagado(repartidorId: string, monto: number) {
-    const { error: e } = await supabase.from('pagos').upsert({ repartidor_id: repartidorId, semana_inicio: desde, monto, pagado_en: new Date().toISOString() });
+    const { error: e } = await supabase
+      .from('pagos')
+      .upsert({ repartidor_id: repartidorId, semana_inicio: desde, monto, pagado_en: new Date().toISOString() });
     if (e) return alert(mensajeError(e));
     recargar();
   }
@@ -183,10 +186,13 @@ export function Liquidacion() {
         <div>
           <h1>Liquidación semanal</h1>
           <p className="sub">
-            Semana del {fechaCorta(desde)} al {fechaCorta(hasta)} · se cobra el {fechaCorta(diaDeCobro(desde))}. Cuentan los entregados según la fecha de retiro.
+            Semana del {fechaCorta(desde)} al {fechaCorta(hasta)} · se cobra el {fechaCorta(diaDeCobro(desde))}. Cuentan los entregados según la fecha
+            de retiro.
           </p>
         </div>
-        <button className="boton" onClick={exportar} disabled={filas.length === 0}>Exportar a Excel</button>
+        <button className="boton" onClick={exportar} disabled={filas.length === 0}>
+          Exportar a Excel
+        </button>
       </div>
 
       <div className="tarjeta filtros">
@@ -207,7 +213,17 @@ export function Liquidacion() {
         <table style={{ minWidth: 900 }}>
           <thead>
             <tr>
-              <th>Repartidor</th><th>Tarifa (corto / largo / sáb.)</th><th>Cortos</th><th>Largos</th><th>De sábado</th><th>Partic. (incl.)</th><th>Extras tuyos</th><th>Subtotal</th><th>Adelantos</th><th>A pagar</th><th>Estado</th>
+              <th>Repartidor</th>
+              <th>Tarifa (corto / largo / sáb.)</th>
+              <th>Cortos</th>
+              <th>Largos</th>
+              <th>De sábado</th>
+              <th>Partic. (incl.)</th>
+              <th>Extras tuyos</th>
+              <th>Subtotal</th>
+              <th>Adelantos</th>
+              <th>A pagar</th>
+              <th>Estado</th>
             </tr>
           </thead>
           <tbody>
@@ -216,9 +232,7 @@ export function Liquidacion() {
               const editando = editTarifas?.id === f.p.id;
               return (
                 <tr key={f.p.id}>
-                  <td style={{ fontWeight: 600 }}>
-                    {nombreDe(f.p)}
-                  </td>
+                  <td style={{ fontWeight: 600 }}>{nombreDe(f.p)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {editando && editTarifas ? (
                       <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
@@ -234,16 +248,31 @@ export function Liquidacion() {
                             onChange={(e) => setEditTarifas({ ...editTarifas, [k]: e.target.value })}
                           />
                         ))}
-                        <button className="boton primario chico" onClick={guardarMisTarifas}>Guardar</button>
-                        <button className="enlace" onClick={() => setEditTarifas(null)}>cancelar</button>
+                        <button className="boton primario chico" onClick={guardarMisTarifas}>
+                          Guardar
+                        </button>
+                        <button className="enlace" onClick={() => setEditTarifas(null)}>
+                          cancelar
+                        </button>
                       </span>
                     ) : (
                       <span>
-                        {sinTarifas ? <span style={{ color: 'var(--ambar)' }}>sin tarifa</span> : `${pesos(f.tarifas.corto)} / ${pesos(f.tarifas.largo)} / ${pesos(f.tarifas.sabado)}`}{' '}
+                        {sinTarifas ? (
+                          <span style={{ color: 'var(--ambar)' }}>sin tarifa</span>
+                        ) : (
+                          `${pesos(f.tarifas.corto)} / ${pesos(f.tarifas.largo)} / ${pesos(f.tarifas.sabado)}`
+                        )}{' '}
                         <button
                           className="enlace"
                           style={{ fontSize: 12 }}
-                          onClick={() => setEditTarifas({ id: f.p.id, corto: String(f.tarifas.corto || ''), largo: String(f.tarifas.largo || ''), sabado: String(f.tarifas.sabado || '') })}
+                          onClick={() =>
+                            setEditTarifas({
+                              id: f.p.id,
+                              corto: String(f.tarifas.corto || ''),
+                              largo: String(f.tarifas.largo || ''),
+                              sabado: String(f.tarifas.sabado || ''),
+                            })
+                          }
                         >
                           cambiar
                         </button>
@@ -271,17 +300,25 @@ export function Liquidacion() {
                     {f.pago ? (
                       <span>
                         <span className="pildora p-entregado">Pagado {pesos(f.pago.monto)}</span>{' '}
-                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => deshacerPago(f.pago!.id)}>deshacer</button>
+                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => deshacerPago(f.pago!.id)}>
+                          deshacer
+                        </button>
                       </span>
                     ) : (
-                      <button className="boton borde chico" onClick={() => marcarPagado(f.p.id, f.l.aPagar)}>Marcar pagado</button>
+                      <button className="boton borde chico" onClick={() => marcarPagado(f.p.id, f.l.aPagar)}>
+                        Marcar pagado
+                      </button>
                     )}
                   </td>
                 </tr>
               );
             })}
             {filas.length === 0 && (
-              <tr><td colSpan={11} className="vacio">Sin movimientos esta semana</td></tr>
+              <tr>
+                <td colSpan={11} className="vacio">
+                  Sin movimientos esta semana
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
@@ -291,26 +328,78 @@ export function Liquidacion() {
         <section className="tarjeta principal">
           <h2>Adelantos de la semana</h2>
           <form className="filtros" onSubmit={registrarAdelanto} style={{ borderBottom: '1px solid var(--borde-suave)' }}>
-            <select className="campo" aria-label="Repartidor" value={adelanto.repartidor} onChange={(e) => setAdelanto({ ...adelanto, repartidor: e.target.value })} required>
+            <select
+              className="campo"
+              aria-label="Repartidor"
+              value={adelanto.repartidor}
+              onChange={(e) => setAdelanto({ ...adelanto, repartidor: e.target.value })}
+              required
+            >
               <option value="">¿A quién?</option>
-              {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
+              {(datos?.equipo ?? [])
+                .filter((p) => p.activo)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {nombreDe(p)}
+                  </option>
+                ))}
             </select>
-            <input className="campo" style={{ width: 120 }} placeholder="$ monto" aria-label="Monto" inputMode="numeric" value={adelanto.monto} onChange={(e) => setAdelanto({ ...adelanto, monto: e.target.value })} required />
-            <input className="campo" type="date" aria-label="Fecha" value={adelanto.fecha} onChange={(e) => setAdelanto({ ...adelanto, fecha: e.target.value })} />
-            <input className="campo" style={{ flex: '1 1 140px' }} placeholder="Nota (opcional)" aria-label="Nota" value={adelanto.nota} onChange={(e) => setAdelanto({ ...adelanto, nota: e.target.value })} />
+            <input
+              className="campo"
+              style={{ width: 120 }}
+              placeholder="$ monto"
+              aria-label="Monto"
+              inputMode="numeric"
+              value={adelanto.monto}
+              onChange={(e) => setAdelanto({ ...adelanto, monto: e.target.value })}
+              required
+            />
+            <input
+              className="campo"
+              type="date"
+              aria-label="Fecha"
+              value={adelanto.fecha}
+              onChange={(e) => setAdelanto({ ...adelanto, fecha: e.target.value })}
+            />
+            <input
+              className="campo"
+              style={{ flex: '1 1 140px' }}
+              placeholder="Nota (opcional)"
+              aria-label="Nota"
+              value={adelanto.nota}
+              onChange={(e) => setAdelanto({ ...adelanto, nota: e.target.value })}
+            />
             <button className="boton primario">+ Registrar adelanto</button>
           </form>
           <div className="relleno" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             {(datos?.adelantos ?? []).map((a) => (
-              <div key={a.id} style={{ flex: '1 1 260px', border: '1px solid var(--borde-suave)', borderRadius: 10, padding: '10px 12px', fontSize: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <div
+                key={a.id}
+                style={{
+                  flex: '1 1 260px',
+                  border: '1px solid var(--borde-suave)',
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  fontSize: 14,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
                 <span>
                   <b>{nombreDe(porId.get(a.repartidor_id))}</b> · {fechaCorta(a.fecha)} · {pesos(a.monto)}{' '}
                   {a.nota ? <span style={{ color: 'var(--gris)' }}>· {a.nota}</span> : null}
                 </span>
-                <button className="enlace" aria-label="Borrar adelanto" onClick={() => borrarAdelanto(a.id)}>×</button>
+                <button className="enlace" aria-label="Borrar adelanto" onClick={() => borrarAdelanto(a.id)}>
+                  ×
+                </button>
               </div>
             ))}
-            {(datos?.adelantos ?? []).length === 0 && <div className="vacio" style={{ width: '100%' }}>Sin adelantos esta semana</div>}
+            {(datos?.adelantos ?? []).length === 0 && (
+              <div className="vacio" style={{ width: '100%' }}>
+                Sin adelantos esta semana
+              </div>
+            )}
           </div>
         </section>
 
@@ -324,7 +413,18 @@ export function Liquidacion() {
               .filter((c) => verNoMios || c.lo_pago_yo !== false)
               .sort((a, b) => Number(a.lo_pago_yo !== null) - Number(b.lo_pago_yo !== null))
               .map((c) => (
-                <div key={c.id} style={{ border: '1px solid var(--borde-suave)', borderLeft: c.lo_pago_yo === null ? '4px solid var(--ambar)' : undefined, borderRadius: 10, padding: '8px 12px', fontSize: 14, display: 'grid', gap: 6 }}>
+                <div
+                  key={c.id}
+                  style={{
+                    border: '1px solid var(--borde-suave)',
+                    borderLeft: c.lo_pago_yo === null ? '4px solid var(--ambar)' : undefined,
+                    borderRadius: 10,
+                    padding: '8px 12px',
+                    fontSize: 14,
+                    display: 'grid',
+                    gap: 6,
+                  }}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span>
                       <b>{nombreDe(porId.get(c.repartidor_id))}</b> · {ETIQUETA_EXTRA[c.tipo ?? 'colecta']} · {c.lugar}
@@ -333,15 +433,25 @@ export function Liquidacion() {
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--gris)' }}>
                     {fechaCorta(c.fecha)}
-                    {c.cantidad ? ` · ${c.cantidad} ${c.tipo === 'deposito' ? 'h' : 'paq.'}` : ''} · Dice que paga: {ETIQUETA_QUIEN_PAGA[c.quien_paga ?? 'admin']} ·{' '}
+                    {c.cantidad ? ` · ${c.cantidad} ${c.tipo === 'deposito' ? 'h' : 'paq.'}` : ''} · Dice que paga:{' '}
+                    {ETIQUETA_QUIEN_PAGA[c.quien_paga ?? 'admin']} ·{' '}
                     {c.cobrado ? 'ya cobrado' : c.cobro_estimado ? `lo cobra el ${fechaCorta(c.cobro_estimado)}` : 'sin cobrar'}
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button className={c.lo_pago_yo === true ? 'boton primario chico' : 'boton borde chico'} onClick={() => decidirExtra(c.id, true)}>Lo pago yo</button>
-                    <button className={c.lo_pago_yo === false ? 'boton primario chico' : 'boton borde chico'} onClick={() => decidirExtra(c.id, false)}>No me corresponde</button>
+                    <button className={c.lo_pago_yo === true ? 'boton primario chico' : 'boton borde chico'} onClick={() => decidirExtra(c.id, true)}>
+                      Lo pago yo
+                    </button>
+                    <button
+                      className={c.lo_pago_yo === false ? 'boton primario chico' : 'boton borde chico'}
+                      onClick={() => decidirExtra(c.id, false)}
+                    >
+                      No me corresponde
+                    </button>
                     {c.lo_pago_yo === null && <span style={{ fontSize: 12, color: 'var(--ambar)' }}>sin revisar</span>}
                     <span style={{ flex: 1 }} />
-                    <button className="enlace" aria-label="Borrar extra" onClick={() => borrarColecta(c.id)}>borrar</button>
+                    <button className="enlace" aria-label="Borrar extra" onClick={() => borrarColecta(c.id)}>
+                      borrar
+                    </button>
                   </div>
                 </div>
               ))}
@@ -355,15 +465,54 @@ export function Liquidacion() {
           <details style={{ padding: '0 16px 16px' }}>
             <summary style={{ cursor: 'pointer', fontSize: 14, color: 'var(--azul)' }}>+ Anotar un extra que pagás vos</summary>
             <form className="form" onSubmit={registrarColecta} style={{ marginTop: 8 }}>
-              <select className="campo" aria-label="Repartidor del extra" value={colecta.repartidor} onChange={(e) => setColecta({ ...colecta, repartidor: e.target.value })} required>
+              <select
+                className="campo"
+                aria-label="Repartidor del extra"
+                value={colecta.repartidor}
+                onChange={(e) => setColecta({ ...colecta, repartidor: e.target.value })}
+                required
+              >
                 <option value="">¿Quién lo hizo?</option>
-                {(datos?.equipo ?? []).filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{nombreDe(p)}</option>)}
+                {(datos?.equipo ?? [])
+                  .filter((p) => p.activo)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {nombreDe(p)}
+                    </option>
+                  ))}
               </select>
-              <input className="campo" placeholder="Detalle (ej.: 2 horas en el depósito)" aria-label="Detalle" value={colecta.lugar} onChange={(e) => setColecta({ ...colecta, lugar: e.target.value })} required />
+              <input
+                className="campo"
+                placeholder="Detalle (ej.: 2 horas en el depósito)"
+                aria-label="Detalle"
+                value={colecta.lugar}
+                onChange={(e) => setColecta({ ...colecta, lugar: e.target.value })}
+                required
+              />
               <div className="fila-form" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                <input className="campo" placeholder="Cantidad" aria-label="Cantidad" inputMode="numeric" value={colecta.cantidad} onChange={(e) => setColecta({ ...colecta, cantidad: e.target.value })} />
-                <input className="campo" placeholder="$ monto" aria-label="Monto del extra" inputMode="numeric" value={colecta.monto} onChange={(e) => setColecta({ ...colecta, monto: e.target.value })} />
-                <input className="campo" type="date" aria-label="Fecha del extra" value={colecta.fecha} onChange={(e) => setColecta({ ...colecta, fecha: e.target.value })} />
+                <input
+                  className="campo"
+                  placeholder="Cantidad"
+                  aria-label="Cantidad"
+                  inputMode="numeric"
+                  value={colecta.cantidad}
+                  onChange={(e) => setColecta({ ...colecta, cantidad: e.target.value })}
+                />
+                <input
+                  className="campo"
+                  placeholder="$ monto"
+                  aria-label="Monto del extra"
+                  inputMode="numeric"
+                  value={colecta.monto}
+                  onChange={(e) => setColecta({ ...colecta, monto: e.target.value })}
+                />
+                <input
+                  className="campo"
+                  type="date"
+                  aria-label="Fecha del extra"
+                  value={colecta.fecha}
+                  onChange={(e) => setColecta({ ...colecta, fecha: e.target.value })}
+                />
               </div>
               <button className="boton primario">+ Anotar extra</button>
             </form>

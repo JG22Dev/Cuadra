@@ -9,6 +9,7 @@ import {
   claveDireccion,
   compararCarga,
   fechaCorta,
+  hoy,
   type Carga,
   type Diferencia,
   type Distancia,
@@ -17,12 +18,15 @@ import {
 } from '../shared';
 import { PDistancia } from '../ui/comun';
 import { SubirFotos } from './SubirFotos';
+import { EditarCarga } from '../ui/EditarCarga';
 import { Miniatura, VisorFotos, useEnlacesFotos } from '../ui/VistaFoto';
 
 interface Item {
   c: Carga;
   /** el mismo envío, cargado por un repartidor */
   otro: Carga | null;
+  /** cómo se dio cuenta de que es el mismo: código, misma foto o misma dirección */
+  por?: 'codigo' | 'foto' | 'direccion';
   diferencias: Diferencia[];
 }
 
@@ -53,6 +57,10 @@ export function AsignarFotos({
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [error, setError] = useState('');
+  const [dia, setDia] = useState(''); // filtro por día de carga
+  const [nuevoDia, setNuevoDia] = useState('');
+  const [editando, setEditando] = useState<Carga | null>(null);
+  const [distintos, setDistintos] = useState<Set<string>>(new Set()); // coinciden en dirección pero no son el mismo
 
   async function cargar() {
     try {
@@ -66,7 +74,33 @@ export function AsignarFotos({
           .in('codigo', codigos.slice(i, i + 200))
           .eq('por_asignar', false);
         if (e) throw e;
-        for (const c of data as Carga[]) if (c.codigo) m.set(c.codigo, c);
+        for (const c of data as Carga[]) if (c.codigo) m.set(`cod:${c.codigo}`, c);
+      }
+      // La misma foto subida por un repartidor
+      const huellas = [...new Set(cs.map((c) => c.foto_hash).filter(Boolean))] as string[];
+      for (let i = 0; i < huellas.length; i += 200) {
+        const { data } = await supabase
+          .from('cargas')
+          .select('*')
+          .in('foto_hash', huellas.slice(i, i + 200))
+          .eq('por_asignar', false);
+        for (const c of (data ?? []) as Carga[]) if (c.foto_hash) m.set(`foto:${c.foto_hash}`, c);
+      }
+      // Sin código (la foto no tomó el QR): la misma dirección cargada cerca de esa fecha
+      const fechas = cs.map((c) => c.fecha_retiro).sort();
+      if (fechas.length) {
+        const mover = (f: string, d: number) => new Date(new Date(`${f}T12:00:00`).getTime() + d * 86400000).toISOString().slice(0, 10);
+        const { data } = await supabase
+          .from('cargas')
+          .select('*')
+          .eq('por_asignar', false)
+          .gte('fecha_retiro', mover(fechas[0], -3))
+          .lte('fecha_retiro', mover(fechas[fechas.length - 1], 3))
+          .range(0, 4999);
+        for (const c of (data ?? []) as Carga[]) {
+          const k = claveDireccion(c.direccion ?? '');
+          if (k.length >= 6) m.set(`dir:${k}`, c);
+        }
       }
       setOtros(m);
       setCargas(cs);
@@ -85,26 +119,35 @@ export function AsignarFotos({
   const items: Item[] = useMemo(
     () =>
       (cargas ?? []).map((c) => {
-        const otro = (c.codigo && otros.get(c.codigo)) || null;
+        const k = claveDireccion(c.direccion ?? '');
+        const candidatos: [Carga | undefined, Item['por']][] = [
+          [c.codigo ? otros.get(`cod:${c.codigo}`) : undefined, 'codigo'],
+          [c.foto_hash ? otros.get(`foto:${c.foto_hash}`) : undefined, 'foto'],
+          [k.length >= 6 ? otros.get(`dir:${k}`) : undefined, 'direccion'],
+        ];
+        const [otro, por] = candidatos.find(([o, p]) => o && !(p === 'direccion' && distintos.has(c.id))) ?? [undefined, undefined];
         return {
           c,
-          otro,
+          otro: otro ?? null,
+          por,
           diferencias: otro ? compararCarga(otro, referenciaDe(c)).filter((d) => d.importante) : [],
         };
       }),
-    [cargas, otros],
+    [cargas, otros, distintos],
   );
   const enlaces = useEnlacesFotos(items.flatMap((x) => [x.c.foto_path, x.otro?.foto_path]));
   const zonaDe = (c: Carga) => c.partido || c.localidad || 'Sin zona';
+  const dias = [...new Set(items.map((x) => x.c.fecha_retiro))].sort().reverse();
   const zonas = [...new Set(items.map((x) => zonaDe(x.c)))].sort();
   const visibles = items.filter((x) => {
     if (zona && zonaDe(x.c) !== zona) return false;
+    if (dia && x.c.fecha_retiro !== dia) return false;
     if (buscar && !claveDireccion(`${x.c.direccion} ${x.c.localidad} ${x.c.codigo ?? ''}`).includes(claveDireccion(buscar))) return false;
     return true;
   });
   const libres = visibles.filter((x) => !x.otro);
   const yaCargados = visibles.filter((x) => x.otro);
-  const coinciden = yaCargados.filter((x) => x.diferencias.length === 0);
+  const coinciden = yaCargados.filter((x) => x.diferencias.length === 0 && x.por !== 'direccion');
   const marcadasVisibles = libres.filter((x) => marcadas.has(x.c.id));
   const todasMarcadas = libres.length > 0 && libres.every((x) => marcadas.has(x.c.id));
 
@@ -180,6 +223,35 @@ export function AsignarFotos({
     setCargas((cs) => (cs ?? []).map((x) => (x.id === c.id ? { ...x, distancia: d, distancia_cambiada: true } : x)));
   }
 
+  async function cambiarDia(xs: Item[], d: string) {
+    const ids = xs.map((x) => x.c.id);
+    setOcupado(true);
+    const { error: e } = await supabase.from('cargas').update({ fecha_retiro: d }).in('id', ids);
+    setOcupado(false);
+    if (e) return setError(mensajeError(e));
+    setCargas((cs) => (cs ?? []).map((c) => (ids.includes(c.id) ? { ...c, fecha_retiro: d } : c)));
+    setMarcadas(new Set());
+    setMensaje(`✓ ${ids.length} ${ids.length === 1 ? 'envío pasado' : 'envíos pasados'} al ${fechaCorta(d)}.`);
+  }
+
+  function eliminar(xs: Item[]) {
+    if (!confirm(`¿Eliminar ${xs.length} ${xs.length === 1 ? 'foto cargada' : 'fotos cargadas'} sin asignar? No se puede deshacer.`)) return;
+    const ids = xs.map((x) => x.c.id);
+    return conAnimacion(
+      ids,
+      async () => {
+        for (let i = 0; i < ids.length; i += 200) {
+          const { error: e } = await supabase
+            .from('cargas')
+            .delete()
+            .in('id', ids.slice(i, i + 200));
+          if (e) throw e;
+        }
+      },
+      `🗑 ${ids.length} ${ids.length === 1 ? 'eliminada' : 'eliminadas'}.`,
+    );
+  }
+
   async function borrar(c: Carga) {
     if (!confirm(`¿Borrar "${c.direccion || c.codigo}"? Es solo tu carga sin asignar.`)) return;
     await conAnimacion(
@@ -211,6 +283,14 @@ export function AsignarFotos({
       {items.length > 0 && (
         <>
           <div className="tarjeta filtros">
+            <select className="campo" aria-label="Día de carga" value={dia} onChange={(e) => setDia(e.target.value)}>
+              <option value="">Todos los días</option>
+              {dias.map((d) => (
+                <option key={d} value={d}>
+                  {fechaCorta(d)} ({items.filter((x) => x.c.fecha_retiro === d).length})
+                </option>
+              ))}
+            </select>
             <select className="campo" aria-label="Zona" value={zona} onChange={(e) => setZona(e.target.value)}>
               <option value="">Todas las zonas ({items.length})</option>
               {zonas.map((z) => (
@@ -293,7 +373,8 @@ export function AsignarFotos({
                     <div style={{ flex: '1 1 260px' }}>
                       <div style={{ fontWeight: 600 }}>{x.c.direccion || otro.direccion || x.c.codigo}</div>
                       <div style={{ fontSize: 12, color: 'var(--gris)' }}>
-                        Lo cargó {nombreDe(porId.get(otro.repartidor_id))} el {fechaCorta(otro.fecha_retiro)} · {x.c.codigo}
+                        Lo cargó {nombreDe(porId.get(otro.repartidor_id))} el {fechaCorta(otro.fecha_retiro)} ·{' '}
+                        {x.por === 'foto' ? 'es la misma foto' : x.por === 'direccion' ? 'misma dirección (revisá que sea el mismo)' : x.c.codigo}
                       </div>
                       {x.diferencias.length === 0 ? (
                         <div
@@ -355,6 +436,11 @@ export function AsignarFotos({
                       <button className="boton borde chico" disabled={ocupado} onClick={() => unir([x], false)}>
                         {x.diferencias.length ? `Lo de ${nombreDe(porId.get(otro.repartidor_id))} está bien` : 'Aprobar'}
                       </button>
+                      {x.por === 'direccion' && (
+                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => setDistintos((d) => new Set(d).add(x.c.id))}>
+                          Son envíos distintos
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -386,6 +472,31 @@ export function AsignarFotos({
               onClick={() => asignar(marcadasVisibles, destinoMasivo)}
             >
               {ocupado ? 'Asignando…' : 'Asignar marcados'}
+            </button>
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              <input
+                className="campo"
+                type="date"
+                aria-label="Nuevo día de carga"
+                value={nuevoDia}
+                max={hoy()}
+                onChange={(e) => setNuevoDia(e.target.value)}
+              />
+              <button
+                className="boton borde"
+                disabled={!nuevoDia || marcadasVisibles.length === 0 || ocupado}
+                onClick={() => cambiarDia(marcadasVisibles, nuevoDia)}
+              >
+                Cambiar el día
+              </button>
+            </span>
+            <button
+              className="boton chico"
+              style={{ background: 'var(--rojo, #b3261e)', color: '#fff' }}
+              disabled={marcadasVisibles.length === 0 || ocupado}
+              onClick={() => eliminar(marcadasVisibles)}
+            >
+              🗑 Eliminar marcados
             </button>
           </div>
 
@@ -435,6 +546,9 @@ export function AsignarFotos({
                         <span>
                           {fechaCorta(x.c.fecha_retiro)} · {x.c.codigo ?? 'sin código'}
                         </span>
+                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => setEditando(x.c)}>
+                          editar
+                        </button>
                         <button className="enlace" style={{ fontSize: 12 }} onClick={() => borrar(x.c)}>
                           borrar
                         </button>
@@ -491,6 +605,18 @@ export function AsignarFotos({
             </table>
           </section>
         </>
+      )}
+      {editando && (
+        <EditarCarga
+          carga={editando}
+          foto={editando.foto_path ? enlaces.get(editando.foto_path) : null}
+          repartidores={repartidores}
+          onCerrar={() => setEditando(null)}
+          onGuardado={() => {
+            setEditando(null);
+            cargar();
+          }}
+        />
       )}
     </VisorFotos>
   );

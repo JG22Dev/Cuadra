@@ -9,16 +9,20 @@ const ES_HEIC = /\.(heic|heif)$/i;
 export interface ArchivoFoto {
   nombre: string;
   datos: Blob;
+  /** fecha del archivo (AAAA-MM-DD), si se sabe: sirve si la foto no trae la fecha adentro */
+  fechaArchivo?: string;
 }
+
+const aDia = (d: Date) => (Number.isNaN(d.getTime()) ? undefined : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10));
 
 /** Abre los ZIP y RAR y devuelve todas las fotos que encuentre (también las que estén en carpetas). */
 export async function expandirArchivos(archivos: File[]): Promise<{ fotos: ArchivoFoto[]; avisos: string[] }> {
   const fotos: ArchivoFoto[] = [];
   const avisos: string[] = [];
-  const agregar = (nombre: string, datos: Blob) => {
+  const agregar = (nombre: string, datos: Blob, fecha?: Date) => {
     const corto = nombre.split('/').pop() ?? nombre;
     if (nombre.includes('__MACOSX') || corto.startsWith('.')) return;
-    if (ES_IMAGEN.test(corto)) fotos.push({ nombre: corto, datos });
+    if (ES_IMAGEN.test(corto)) fotos.push({ nombre: corto, datos, fechaArchivo: fecha ? aDia(fecha) : undefined });
     else if (ES_HEIC.test(corto)) avisos.push(`${corto}: es formato HEIC (iPhone). Pasala a JPG o mandala desde la app.`);
   };
   for (const a of archivos) {
@@ -40,11 +44,12 @@ export async function expandirArchivos(archivos: File[]): Promise<{ fotos: Archi
         });
         const antes = fotos.length;
         for (const f of extractor.extract().files) {
-          if (!f.fileHeader.flags.directory && f.extraction) agregar(f.fileHeader.name, new Blob([f.extraction as BlobPart]));
+          if (!f.fileHeader.flags.directory && f.extraction)
+            agregar(f.fileHeader.name, new Blob([f.extraction as BlobPart]), new Date(f.fileHeader.time));
         }
         if (fotos.length === antes) avisos.push(`${a.name}: no tiene fotos adentro.`);
       } else {
-        agregar(a.name, a);
+        agregar(a.name, a, new Date(a.lastModified));
         if (!ES_IMAGEN.test(a.name) && !ES_HEIC.test(a.name)) avisos.push(`${a.name}: no es una foto, un ZIP ni un RAR.`);
       }
     } catch (e) {
@@ -106,6 +111,8 @@ async function buscarQr(img: ImageBitmap): Promise<string | null> {
 }
 
 export interface FotoLeida extends DatosEtiqueta {
+  /** el día en que se sacó la foto (si la foto lo trae), si no el del archivo */
+  fechaFoto?: string;
   /** la foto achicada (JPEG) que se sube */
   jpeg: Blob;
   /** md5 del archivo original: igual que en la app, para detectar la misma foto dos veces */
@@ -115,6 +122,14 @@ export interface FotoLeida extends DatosEtiqueta {
 export async function leerFotoCompu(f: ArchivoFoto, localidades: Localidad[]): Promise<FotoLeida> {
   const bytes = await f.datos.arrayBuffer();
   const huella = SparkMD5.ArrayBuffer.hash(bytes);
+  let fechaFoto = f.fechaArchivo;
+  try {
+    const exif = await (await import('exifr')).parse(f.datos, { pick: ['DateTimeOriginal', 'CreateDate'] });
+    const d = exif?.DateTimeOriginal ?? exif?.CreateDate;
+    if (d instanceof Date) fechaFoto = aDia(d) ?? fechaFoto;
+  } catch {
+    // sin datos de la cámara: queda la fecha del archivo
+  }
   let img: ImageBitmap;
   try {
     img = await createImageBitmap(f.datos);
@@ -131,5 +146,5 @@ export async function leerFotoCompu(f: ArchivoFoto, localidades: Localidad[]): P
       .catch(() => ''),
   ]);
   img.close();
-  return { ...leerEtiqueta(qr, texto, localidades), jpeg, huella };
+  return { ...leerEtiqueta(qr, texto, localidades), jpeg, huella, fechaFoto };
 }

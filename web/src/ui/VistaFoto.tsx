@@ -16,8 +16,12 @@ export function useEnlacesFotos(paths: (string | null | undefined)[]): Map<strin
     (async () => {
       const nuevos = new Map<string, string>();
       for (let i = 0; i < faltan.length; i += 100) {
-        const { data } = await supabase.storage.from('etiquetas').createSignedUrls(faltan.slice(i, i + 100), 3600);
-        for (const d of data ?? []) if (d.signedUrl && d.path) nuevos.set(d.path, d.signedUrl);
+        try {
+          const { data } = await supabase.storage.from('etiquetas').createSignedUrls(faltan.slice(i, i + 100), 3600);
+          for (const d of data ?? []) if (d.signedUrl && d.path) nuevos.set(d.path, d.signedUrl);
+        } catch {
+          // sin señal o sin permiso: esas miniaturas quedan en gris
+        }
       }
       setEnlaces((m) => new Map([...m, ...nuevos]));
     })();

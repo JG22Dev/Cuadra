@@ -61,8 +61,12 @@ export function Graficos() {
       <div className="encabezado">
         <h1>Gráficos</h1>
         <div className="segmento" role="tablist">
-          <button role="tab" aria-selected={vista === 'semanas'} className={vista === 'semanas' ? 'activo' : ''} onClick={() => setVista('semanas')}>Últimas 5 semanas</button>
-          <button role="tab" aria-selected={vista === 'meses'} className={vista === 'meses' ? 'activo' : ''} onClick={() => setVista('meses')}>Últimos 6 meses</button>
+          <button role="tab" aria-selected={vista === 'semanas'} className={vista === 'semanas' ? 'activo' : ''} onClick={() => setVista('semanas')}>
+            Últimas 5 semanas
+          </button>
+          <button role="tab" aria-selected={vista === 'meses'} className={vista === 'meses' ? 'activo' : ''} onClick={() => setVista('meses')}>
+            Últimos 6 meses
+          </button>
         </div>
       </div>
       <Estado_ cargando={cargando && !datos} error={error} />
@@ -80,22 +84,50 @@ export function Graficos() {
               ))}
             </div>
           </div>
-          <div style={{ height: 260, display: 'flex', alignItems: 'flex-end', gap: 18, borderBottom: '1px solid #d5dae1', padding: '0 6px' }} role="img" aria-label="Gráfico de barras de paquetes por repartidor">
+          <div
+            style={{ height: 260, display: 'flex', alignItems: 'flex-end', gap: 18, borderBottom: '1px solid #d5dae1', padding: '0 6px' }}
+            role="img"
+            aria-label="Gráfico de barras de paquetes por repartidor"
+          >
             {grupos.valores.map((v) => (
               <div key={v.k} style={{ flex: '1 1 0', height: '100%', display: 'flex', gap: 4, alignItems: 'flex-end', justifyContent: 'center' }}>
                 {v.por.map((n, i) => (
-                  <div key={i} style={{ flex: 1, maxWidth: 40, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'center' }}>
+                  <div
+                    key={i}
+                    style={{
+                      flex: 1,
+                      maxWidth: 40,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'flex-end',
+                      alignItems: 'center',
+                    }}
+                  >
                     <span style={{ fontSize: 11, color: 'var(--gris-oscuro)' }}>{n || ''}</span>
-                    <div style={{ width: '100%', height: `${(n / grupos.max) * 88}%`, background: COLORES[i % COLORES.length], borderRadius: '4px 4px 0 0' }} />
+                    <div
+                      style={{
+                        width: '100%',
+                        height: `${(n / grupos.max) * 88}%`,
+                        background: COLORES[i % COLORES.length],
+                        borderRadius: '4px 4px 0 0',
+                      }}
+                    />
                   </div>
                 ))}
               </div>
             ))}
-            {grupos.valores.length === 0 && <div className="vacio" style={{ width: '100%' }}>Sin datos todavía</div>}
+            {grupos.valores.length === 0 && (
+              <div className="vacio" style={{ width: '100%' }}>
+                Sin datos todavía
+              </div>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 18, padding: '0 6px', fontSize: 12, color: 'var(--gris)' }}>
             {grupos.valores.map((v) => (
-              <span key={v.k} style={{ flex: '1 1 0', textAlign: 'center' }}>{v.etiqueta}</span>
+              <span key={v.k} style={{ flex: '1 1 0', textAlign: 'center' }}>
+                {v.etiqueta}
+              </span>
             ))}
           </div>
         </section>
@@ -113,8 +145,14 @@ export function Graficos() {
           ))}
           {zonas.lista.length === 0 && <div className="vacio">Sin datos todavía</div>}
           <div style={{ display: 'flex', gap: 14, fontSize: 12 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: '#3B6CF0' }} />Corto</span>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: '#E2621F' }} />Largo</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: '#3B6CF0' }} />
+              Corto
+            </span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 2, background: '#E2621F' }} />
+              Largo
+            </span>
           </div>
         </section>
       </div>

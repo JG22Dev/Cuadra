@@ -22,7 +22,9 @@ export function Zonas() {
   async function agregar(e: FormEvent) {
     e.preventDefault();
     setErrorForm('');
-    const { error: err } = await supabase.from('localidades').insert({ nombre: nueva.nombre.trim(), partido: nueva.partido.trim(), distancia: nueva.distancia });
+    const { error: err } = await supabase
+      .from('localidades')
+      .insert({ nombre: nueva.nombre.trim(), partido: nueva.partido.trim(), distancia: nueva.distancia });
     if (err) return setErrorForm(mensajeError(err));
     setNueva((n) => ({ ...n, nombre: '' }));
     recargar();
@@ -62,10 +64,34 @@ export function Zonas() {
       <Estado_ cargando={cargando} error={error} />
 
       <form className="tarjeta filtros" onSubmit={agregar}>
-        <input className="campo" placeholder="Localidad (ej: Gerli)" aria-label="Localidad" value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} required />
-        <input className="campo" placeholder="Partido" aria-label="Partido" list="partidos" value={nueva.partido} onChange={(e) => setNueva({ ...nueva, partido: e.target.value })} required />
-        <datalist id="partidos">{partidos.map((p) => <option key={p} value={p} />)}</datalist>
-        <select className="campo" aria-label="Distancia" value={nueva.distancia} onChange={(e) => setNueva({ ...nueva, distancia: e.target.value as Distancia })}>
+        <input
+          className="campo"
+          placeholder="Localidad (ej: Gerli)"
+          aria-label="Localidad"
+          value={nueva.nombre}
+          onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })}
+          required
+        />
+        <input
+          className="campo"
+          placeholder="Partido"
+          aria-label="Partido"
+          list="partidos"
+          value={nueva.partido}
+          onChange={(e) => setNueva({ ...nueva, partido: e.target.value })}
+          required
+        />
+        <datalist id="partidos">
+          {partidos.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <select
+          className="campo"
+          aria-label="Distancia"
+          value={nueva.distancia}
+          onChange={(e) => setNueva({ ...nueva, distancia: e.target.value as Distancia })}
+        >
           <option value="corto">Corto</option>
           <option value="largo">Largo</option>
         </select>
@@ -76,18 +102,31 @@ export function Zonas() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
         {(['corto', 'largo'] as Distancia[]).map((d) => (
           <section key={d} className="tarjeta" style={{ overflow: 'hidden' }}>
-            <div style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', background: d === 'corto' ? 'var(--azul-suave)' : 'var(--naranja-suave)', color: d === 'corto' ? 'var(--azul)' : 'var(--naranja)' }}>
+            <div
+              style={{
+                padding: '14px 18px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                background: d === 'corto' ? 'var(--azul-suave)' : 'var(--naranja-suave)',
+                color: d === 'corto' ? 'var(--azul)' : 'var(--naranja)',
+              }}
+            >
               <h2 style={{ fontSize: 18 }}>{d === 'corto' ? 'Corto' : 'Largo'}</h2>
               <span style={{ fontSize: 13 }}>{grupos[d].size} partidos</span>
             </div>
             <div style={{ padding: '4px 18px 16px' }}>
               {[...grupos[d].entries()].map(([partido, lista]) => (
-                <div key={partido} style={{ padding: '12px 0', borderBottom: '1px solid var(--borde-suave)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div
+                  key={partido}
+                  style={{ padding: '12px 0', borderBottom: '1px solid var(--borde-suave)', display: 'flex', flexDirection: 'column', gap: 8 }}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <strong>{partido}</strong>
                     <span style={{ fontSize: 12, color: 'var(--gris)' }}>
                       {lista.some((l) => l.parcial) ? 'Una parte' : 'Todo el partido'} ·{' '}
-                      <button className="enlace" style={{ fontSize: 12 }} onClick={() => moverPartido(partido, d)}>pasar todo a {d === 'corto' ? 'largo' : 'corto'}</button>
+                      <button className="enlace" style={{ fontSize: 12 }} onClick={() => moverPartido(partido, d)}>
+                        pasar todo a {d === 'corto' ? 'largo' : 'corto'}
+                      </button>
                     </span>
                   </div>
                   <div className="chips">
@@ -95,10 +134,18 @@ export function Zonas() {
                       <span
                         key={l.id}
                         className="chip"
-                        style={d === 'corto' ? { background: '#f0f4ff', color: '#1a3fa8', border: '1px solid #d3deff' } : { background: '#fff5ef', color: '#9a3208', border: '1px solid #ffd9c4' }}
+                        style={
+                          d === 'corto'
+                            ? { background: '#f0f4ff', color: '#1a3fa8', border: '1px solid #d3deff' }
+                            : { background: '#fff5ef', color: '#9a3208', border: '1px solid #ffd9c4' }
+                        }
                       >
-                        <button title={`Pasar a ${d === 'corto' ? 'largo' : 'corto'}`} onClick={() => mover(l)} style={{ fontSize: 13 }}>{l.nombre}</button>
-                        <button aria-label={`Sacar ${l.nombre}`} onClick={() => borrar(l)}>×</button>
+                        <button title={`Pasar a ${d === 'corto' ? 'largo' : 'corto'}`} onClick={() => mover(l)} style={{ fontSize: 13 }}>
+                          {l.nombre}
+                        </button>
+                        <button aria-label={`Sacar ${l.nombre}`} onClick={() => borrar(l)}>
+                          ×
+                        </button>
                       </span>
                     ))}
                   </div>

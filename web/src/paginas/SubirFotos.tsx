@@ -4,12 +4,14 @@ import { expandirArchivos, leerFotoCompu, type FotoLeida } from '../lib/fotosCom
 import { localidades, nombreDe, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
 import { Miniatura, useEnlaceLocal } from '../ui/VistaFoto';
-import { hoy, type Carga, type Distancia, type Perfil } from '../shared';
+import { compararCarga, fechaCorta, hoy, type Carga, type Diferencia, type Distancia, type Perfil } from '../shared';
 
 interface Fila {
   id: string;
   nombre: string;
-  estado: 'esperando' | 'leyendo' | 'lista' | 'repetida' | 'error' | 'guardada';
+  estado: 'esperando' | 'leyendo' | 'lista' | 'repetida' | 'ya' | 'error' | 'guardada';
+  /** (estado 'ya') lo que no coincide con lo que cargó el repartidor */
+  diferencias?: Diferencia[];
   motivo?: string;
   leida?: FotoLeida;
 }
@@ -20,6 +22,8 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
   const [filas, setFilas] = useState<Fila[]>([]);
   const [avisos, setAvisos] = useState<string[]>([]);
   const [destino, setDestino] = useState(''); // '' = sin asignar
+  const [dia, setDia] = useState(hoy()); // día de carga (por si las cargás después)
+  const [modoDia, setModoDia] = useState<'foto' | 'fijo'>('foto');
   const [ocupado, setOcupado] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
   const [mensaje, setMensaje] = useState('');
@@ -45,6 +49,7 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
       if (f.leida?.huella) huellas.add(f.leida.huella);
       if (f.leida?.codigo) codigos.add(f.leida.codigo);
     }
+    let yaEsta: Carga | null = null;
     for (const [i, foto] of fotos.entries()) {
       const id = nuevas[i].id;
       cambiar(id, { estado: 'leyendo' });
@@ -62,7 +67,20 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
             motivo: 'Ese código ya está cargado sin asignar',
             leida,
           });
-        else
+        else if ((yaEsta = await buscarYaCargada(leida))) {
+          const ref = {
+            direccion: leida.direccion || undefined,
+            localidad: leida.partido ? leida.localidad : undefined,
+            partido: leida.partido || undefined,
+            distancia: leida.partido ? leida.distancia : undefined,
+          };
+          cambiar(id, {
+            estado: 'ya',
+            motivo: `Ya lo cargó ${nombreDe(repartidores.find((p) => p.id === yaEsta?.repartidor_id))} el ${fechaCorta(yaEsta.fecha_retiro)}`,
+            diferencias: compararCarga(yaEsta, ref).filter((d) => d.importante),
+            leida,
+          });
+        } else
           cambiar(id, {
             estado: 'lista',
             motivo: leida.revisar ? leida.motivo : '',
@@ -75,6 +93,14 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
       }
     }
     setOcupado(false);
+  }
+
+  /** ¿Un repartidor ya cargó este envío (mismo código o la misma foto)? Así no se duplica. */
+  async function buscarYaCargada(l: FotoLeida): Promise<Carga | null> {
+    const filtros = [`foto_hash.eq.${l.huella}`];
+    if (l.codigo && /^[\w-]+$/.test(l.codigo)) filtros.push(`codigo.eq.${l.codigo}`);
+    const { data } = await supabase.from('cargas').select('*').eq('por_asignar', false).or(filtros.join(',')).limit(1);
+    return ((data ?? []) as Carga[])[0] ?? null;
   }
 
   async function guardar() {
@@ -108,7 +134,7 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
           distancia: l.distancia,
           distancia_cambiada: false,
           estado: 'pendiente',
-          fecha_retiro: hoy(),
+          fecha_retiro: diaDe(l),
           fecha_entrega: null,
           nota: '',
           foto_path,
@@ -138,6 +164,9 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
     procesar([...e.dataTransfer.files]);
   }
 
+  /** El día de cada envío: el que elegiste, o el día en que se sacó la foto (nunca uno futuro). */
+  const hace30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const diaDe = (l: FotoLeida) => (modoDia === 'fijo' ? dia : l.fechaFoto && l.fechaFoto <= hoy() && l.fechaFoto >= hace30 ? l.fechaFoto : hoy());
   const cuenta = (e: Fila['estado']) => filas.filter((f) => f.estado === e).length;
   const leidas = filas.filter((f) => f.estado !== 'esperando' && f.estado !== 'leyendo').length;
   const pendientesDeLeer = cuenta('esperando') + cuenta('leyendo');
@@ -220,7 +249,8 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
               </b>
             ) : (
               <>
-                <b>{cuenta('lista')}</b> listas · {cuenta('repetida')} repetidas · {cuenta('error')} con error · {cuenta('guardada')} guardadas
+                <b>{cuenta('lista')}</b> listas · {cuenta('repetida')} repetidas · {cuenta('ya')} ya cargadas por el equipo · {cuenta('error')} con
+                error · {cuenta('guardada')} guardadas
               </>
             )}
           </div>
@@ -231,6 +261,7 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                   <th>Foto</th>
                   <th>Dirección</th>
                   <th>Zona</th>
+                  <th>Día</th>
                   <th>Estado</th>
                 </tr>
               </thead>
@@ -297,6 +328,7 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                         '—'
                       )}
                     </td>
+                    <td style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{f.leida ? fechaCorta(diaDe(f.leida)) : '—'}</td>
                     <td style={{ fontSize: 13 }}>
                       {f.estado === 'esperando' && <span style={{ color: 'var(--gris)' }}>en espera</span>}
                       {f.estado === 'leyendo' && <span>leyendo…</span>}
@@ -310,6 +342,19 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                         </span>
                       )}
                       {f.estado === 'repetida' && <span style={{ color: 'var(--ambar)' }}>{f.motivo} (no se guarda)</span>}
+                      {f.estado === 'ya' && (
+                        <span style={{ color: 'var(--ambar)' }}>
+                          {f.motivo} (no se duplica)
+                          {f.diferencias?.length ? (
+                            <span style={{ display: 'block', fontSize: 12 }}>
+                              Distinto: {f.diferencias.map((d) => `${d.etiqueta} ${d.cargado} → ${d.correcto}`).join(' · ')}. Corregilo en el Panel →
+                              Editar.
+                            </span>
+                          ) : (
+                            <span style={{ display: 'block', fontSize: 12, color: 'var(--verde)' }}>Coincide ✓</span>
+                          )}
+                        </span>
+                      )}
                       {f.estado === 'error' && <span style={{ color: 'var(--rojo, #b3261e)' }}>{f.motivo}</span>}
                       {f.estado === 'guardada' && <span style={{ color: 'var(--verde)' }}>guardada ✓</span>}
                     </td>
@@ -327,6 +372,16 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
               alignItems: 'center',
             }}
           >
+            <label className="etiqueta" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              Día de carga
+              <select className="campo" value={modoDia} onChange={(e) => setModoDia(e.target.value as 'foto' | 'fijo')}>
+                <option value="foto">El día en que se sacó cada foto</option>
+                <option value="fijo">Todas el mismo día…</option>
+              </select>
+              {modoDia === 'fijo' && (
+                <input className="campo" type="date" value={dia} max={hoy()} onChange={(e) => setDia(e.target.value || hoy())} />
+              )}
+            </label>
             <label className="etiqueta" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               ¿Para quién son?
               <select className="campo" value={destino} onChange={(e) => setDestino(e.target.value)}>
