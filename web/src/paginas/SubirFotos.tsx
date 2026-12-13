@@ -4,7 +4,7 @@ import { expandirArchivos, leerFotoCompu, type FotoLeida } from '../lib/fotosCom
 import { localidades, nombreDe, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
 import { Miniatura, useEnlaceLocal } from '../ui/VistaFoto';
-import { compararCarga, fechaCorta, hoy, type Carga, type Diferencia, type Distancia, type Perfil } from '../shared';
+import { ETIQUETA_ZONA, ZONAS, compararCarga, fechaCorta, hoy, type Carga, type Diferencia, type Distancia, type Perfil } from '../shared';
 
 interface Fila {
   id: string;
@@ -308,7 +308,7 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                             <select
                               className="campo"
                               style={{ minHeight: 30, marginLeft: 6 }}
-                              aria-label="Corto o largo"
+                              aria-label="Zona"
                               value={f.leida.distancia}
                               onChange={(e) =>
                                 cambiar(f.id, {
@@ -319,8 +319,11 @@ export function SubirFotos({ repartidores, yaCargadas, alGuardar }: { repartidor
                                 })
                               }
                             >
-                              <option value="corto">Corto</option>
-                              <option value="largo">Largo</option>
+                              {ZONAS.map((z) => (
+                                <option key={z} value={z}>
+                                  {ETIQUETA_ZONA[z]}
+                                </option>
+                              ))}
                             </select>
                           ) : null}
                         </>

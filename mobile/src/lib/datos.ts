@@ -68,11 +68,13 @@ export async function borrarCarga(carga: Carga): Promise<void> {
 }
 
 export async function traerTarifas(repartidorId: string): Promise<Tarifas> {
-  const { data } = await supabase.from('tarifas').select('corto, largo, sabado').eq('repartidor_id', repartidorId).maybeSingle();
+  const { data } = await supabase.from('tarifas').select('*').eq('repartidor_id', repartidorId).maybeSingle();
   return {
     corto: Number(data?.corto ?? 0),
     largo: Number(data?.largo ?? 0),
     sabado: Number(data?.sabado ?? 0),
+    caba: Number(data?.caba ?? 0),
+    xl: Number(data?.xl ?? 0),
   };
 }
 
@@ -80,6 +82,14 @@ export async function guardarTarifas(repartidorId: string, t: Tarifas): Promise<
   const { error } = await supabase
     .from('tarifas')
     .upsert({ repartidor_id: repartidorId, ...t, actualizado_en: new Date().toISOString() });
+  if (error && /caba|xl/.test(error.message)) {
+    // Supabase todavía sin la migración 010: se guardan solo corto, largo y sábado
+    const { error: e2 } = await supabase
+      .from('tarifas')
+      .upsert({ repartidor_id: repartidorId, corto: t.corto, largo: t.largo, sabado: t.sabado, actualizado_en: new Date().toISOString() });
+    if (e2) throw e2;
+    return;
+  }
   if (error) throw error;
 }
 

@@ -1,22 +1,26 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { localidades, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
-import type { Distancia, Localidad } from '../shared';
+import { ETIQUETA_ZONA, SUB_ZONA, ZONAS, normalizar, type Distancia, type Localidad } from '../shared';
 import { Estado_ } from '../ui/comun';
 
 export function Zonas() {
   const { datos, error, cargando, recargar } = useDatos(localidades, []);
   const [nueva, setNueva] = useState({ nombre: '', partido: '', distancia: 'corto' as Distancia });
   const [errorForm, setErrorForm] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const [moviendo, setMoviendo] = useState<number | null>(null);
 
   const grupos = useMemo(() => {
-    const res: Record<Distancia, Map<string, Localidad[]>> = { corto: new Map(), largo: new Map() };
+    const res: Record<Distancia, Map<string, Localidad[]>> = { caba: new Map(), corto: new Map(), largo: new Map(), xl: new Map() };
+    const b = normalizar(buscar);
     for (const l of datos ?? []) {
+      if (b && !normalizar(`${l.nombre} ${l.partido}`).includes(b)) continue;
       const m = res[l.distancia];
       m.set(l.partido, [...(m.get(l.partido) ?? []), l]);
     }
     return res;
-  }, [datos]);
+  }, [datos, buscar]);
   const partidos = useMemo(() => [...new Set((datos ?? []).map((l) => l.partido))].sort(), [datos]);
 
   async function agregar(e: FormEvent) {
@@ -30,16 +34,16 @@ export function Zonas() {
     recargar();
   }
 
-  async function mover(l: Localidad) {
-    const distancia = l.distancia === 'corto' ? 'largo' : 'corto';
+  async function mover(l: Localidad, distancia: Distancia) {
+    setMoviendo(null);
+    if (distancia === l.distancia) return;
     const { error: err } = await supabase.from('localidades').update({ distancia }).eq('id', l.id);
     if (err) return alert(mensajeError(err));
     recargar();
   }
 
-  async function moverPartido(partido: string, distancia: Distancia) {
-    const destino = distancia === 'corto' ? 'largo' : 'corto';
-    if (!confirm(`¿Pasar todo ${partido} a ${destino}?`)) return;
+  async function moverPartido(partido: string, destino: Distancia) {
+    if (!confirm(`¿Pasar todo ${partido} a ${ETIQUETA_ZONA[destino]}?`)) return;
     const { error: err } = await supabase.from('localidades').update({ distancia: destino }).eq('partido', partido);
     if (err) return alert(mensajeError(err));
     recargar();
@@ -55,10 +59,10 @@ export function Zonas() {
   return (
     <>
       <div>
-        <h1>Zonas: corto y largo</h1>
+        <h1>Guía de zonas</h1>
         <p className="sub">
-          Cuando la app lee la localidad de la etiqueta, sugiere corto o largo según esta lista. El repartidor siempre lo puede cambiar al cargar.
-          Tocá una localidad para pasarla al otro lado.
+          Cuatro zonas, como la logística: <b>CABA</b>, <b>Corto</b> (GBA 1), <b>Largo</b> (GBA 2) y <b>XL</b> (GBA 3). Cuando se lee la localidad de
+          una etiqueta, se clasifica según esta lista (siempre se puede cambiar a mano). Tocá una localidad para pasarla a otra zona.
         </p>
       </div>
       <Estado_ cargando={cargando} error={error} />
@@ -92,26 +96,31 @@ export function Zonas() {
           value={nueva.distancia}
           onChange={(e) => setNueva({ ...nueva, distancia: e.target.value as Distancia })}
         >
-          <option value="corto">Corto</option>
-          <option value="largo">Largo</option>
+          {ZONAS.map((z) => (
+            <option key={z} value={z}>
+              {ETIQUETA_ZONA[z]} · {SUB_ZONA[z]}
+            </option>
+          ))}
         </select>
         <button className="boton primario">+ Agregar localidad</button>
         {errorForm && <span className="error">{errorForm}</span>}
       </form>
+      <input className="campo" placeholder="Buscar localidad o partido (ej: Villa Rosa)" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 20 }}>
-        {(['corto', 'largo'] as Distancia[]).map((d) => (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, alignItems: 'start' }}>
+        {ZONAS.map((d) => (
           <section key={d} className="tarjeta" style={{ overflow: 'hidden' }}>
             <div
               style={{
                 padding: '14px 18px',
                 display: 'flex',
                 justifyContent: 'space-between',
-                background: d === 'corto' ? 'var(--azul-suave)' : 'var(--naranja-suave)',
-                color: d === 'corto' ? 'var(--azul)' : 'var(--naranja)',
               }}
+              className={`p-${d}`}
             >
-              <h2 style={{ fontSize: 18 }}>{d === 'corto' ? 'Corto' : 'Largo'}</h2>
+              <h2 style={{ fontSize: 18 }}>
+                {ETIQUETA_ZONA[d]} <span style={{ fontSize: 13, fontWeight: 400 }}>· {SUB_ZONA[d]}</span>
+              </h2>
               <span style={{ fontSize: 13 }}>{grupos[d].size} partidos</span>
             </div>
             <div style={{ padding: '4px 18px 16px' }}>
@@ -124,25 +133,45 @@ export function Zonas() {
                     <strong>{partido}</strong>
                     <span style={{ fontSize: 12, color: 'var(--gris)' }}>
                       {lista.some((l) => l.parcial) ? 'Una parte' : 'Todo el partido'} ·{' '}
-                      <button className="enlace" style={{ fontSize: 12 }} onClick={() => moverPartido(partido, d)}>
-                        pasar todo a {d === 'corto' ? 'largo' : 'corto'}
-                      </button>
+                      <select
+                        className="campo"
+                        style={{ minHeight: 26, fontSize: 12, padding: '0 4px' }}
+                        aria-label={`Pasar todo ${partido} a otra zona`}
+                        value=""
+                        onChange={(e) => e.target.value && moverPartido(partido, e.target.value as Distancia)}
+                      >
+                        <option value="">pasar todo a…</option>
+                        {ZONAS.filter((z) => z !== d).map((z) => (
+                          <option key={z} value={z}>
+                            {ETIQUETA_ZONA[z]}
+                          </option>
+                        ))}
+                      </select>
                     </span>
                   </div>
                   <div className="chips">
                     {lista.map((l) => (
-                      <span
-                        key={l.id}
-                        className="chip"
-                        style={
-                          d === 'corto'
-                            ? { background: '#f0f4ff', color: '#1a3fa8', border: '1px solid #d3deff' }
-                            : { background: '#fff5ef', color: '#9a3208', border: '1px solid #ffd9c4' }
-                        }
-                      >
-                        <button title={`Pasar a ${d === 'corto' ? 'largo' : 'corto'}`} onClick={() => mover(l)} style={{ fontSize: 13 }}>
-                          {l.nombre}
-                        </button>
+                      <span key={l.id} className={`chip p-${d}`}>
+                        {moviendo === l.id ? (
+                          <select
+                            autoFocus
+                            className="campo"
+                            style={{ minHeight: 24, fontSize: 12 }}
+                            value={l.distancia}
+                            onBlur={() => setMoviendo(null)}
+                            onChange={(e) => mover(l, e.target.value as Distancia)}
+                          >
+                            {ZONAS.map((z) => (
+                              <option key={z} value={z}>
+                                {ETIQUETA_ZONA[z]}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <button title="Pasar a otra zona" onClick={() => setMoviendo(l.id)} style={{ fontSize: 13 }}>
+                            {l.nombre}
+                          </button>
+                        )}
                         <button aria-label={`Sacar ${l.nombre}`} onClick={() => borrar(l)}>
                           ×
                         </button>

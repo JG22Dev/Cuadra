@@ -6,7 +6,7 @@ import { adelantosEntre, colectasEntre, guardarTarifas, pagoDeSemana, traerTarif
 import { useSesion } from '../lib/sesion';
 import { mensajeError } from '../lib/supabase';
 import { useCargas } from '../lib/useCargas';
-import { diaDeCobro, fechaCorta, hoy, liquidar, pesos, rango, type Adelanto, type Colecta, type Pago, type Tarifas } from '../shared';
+import { diaDeCobro, fechaCorta, hoy, liquidar, pesos, rango, tarifaDeZona, type Adelanto, type Colecta, type Pago, type Tarifas } from '../shared';
 import { Boton, Campo, Tarjeta, Titulo, c, s } from '../ui/componentes';
 import { SelectorPeriodo } from '../ui/SelectorPeriodo';
 import { MisExtras } from '../ui/Extras';
@@ -20,7 +20,7 @@ export function Plata() {
   const [desde, hasta] = rango('semana', fecha);
   const { cargas, recargar: recargarCargas } = useCargas(desde, hasta);
   const [tarifas, setTarifas] = useState<Tarifas>({ corto: 0, largo: 0, sabado: 0 });
-  const [textoTarifas, setTextoTarifas] = useState({ corto: '', largo: '', sabado: '' });
+  const [textoTarifas, setTextoTarifas] = useState({ corto: '', largo: '', sabado: '', caba: '', xl: '' });
   const [colectas, setColectas] = useState<Colecta[]>([]);
   const [adelantos, setAdelantos] = useState<Adelanto[]>([]);
   const [pago, setPago] = useState<Pago | null>(null);
@@ -37,7 +37,8 @@ export function Plata() {
         pagoDeSemana(perfil.id, desde),
       ]);
       setTarifas(t);
-      setTextoTarifas({ corto: t.corto ? String(t.corto) : '', largo: t.largo ? String(t.largo) : '', sabado: t.sabado ? String(t.sabado) : '' });
+      const txt = (v?: number) => (v ? String(v) : '');
+      setTextoTarifas({ corto: txt(t.corto), largo: txt(t.largo), sabado: txt(t.sabado), caba: txt(t.caba), xl: txt(t.xl) });
       setColectas(col);
       setAdelantos(ade);
       setPago(pag);
@@ -59,7 +60,13 @@ export function Plata() {
 
   async function guardarMisTarifas() {
     if (!perfil) return;
-    const t = { corto: aNumero(textoTarifas.corto), largo: aNumero(textoTarifas.largo), sabado: aNumero(textoTarifas.sabado) };
+    const t = {
+      corto: aNumero(textoTarifas.corto),
+      largo: aNumero(textoTarifas.largo),
+      sabado: aNumero(textoTarifas.sabado),
+      caba: aNumero(textoTarifas.caba),
+      xl: aNumero(textoTarifas.xl),
+    };
     try {
       await guardarTarifas(perfil.id, t);
       setTarifas(t);
@@ -80,8 +87,10 @@ export function Plata() {
             <Text style={{ color: '#fff', fontSize: 36, fontWeight: '800' }}>{sinTarifas ? '—' : pesos(pago ? pago.monto : l.aPagar)}</Text>
             {sinTarifas && <Text style={{ color: '#FFB58A', fontSize: 13 }}>Cargá tus tarifas abajo para ver la plata.</Text>}
             {[
+              ...(l.cabas ? [[`${l.cabas} CABA × ${pesos(tarifaDeZona(tarifas, 'caba'))}`, l.importeCabas]] : []),
               [`${l.cortos} cortos × ${pesos(tarifas.corto)}`, l.importeCortos],
               [`${l.largos} largos × ${pesos(tarifas.largo)}`, l.importeLargos],
+              ...(l.xls ? [[`${l.xls} XL × ${pesos(tarifaDeZona(tarifas, 'xl'))}`, l.importeXls]] : []),
               [`${l.sabado} de sábado × ${pesos(tarifas.sabado)}`, l.importeSabado],
               [`${l.colectas} ${l.colectas === 1 ? 'extra' : 'extras'} que paga Javier`, l.importeColectas],
             ].map(([t, v]) => (
@@ -104,11 +113,11 @@ export function Plata() {
               <Text style={{ fontWeight: '700' }}>Mis tarifas por paquete</Text>
               <Text style={{ fontSize: 12, color: c.gris }}>Las cargás vos</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(['corto', 'largo', 'sabado'] as const).map((k) => (
-                <View key={k} style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {(['caba', 'corto', 'largo', 'xl', 'sabado'] as const).map((k) => (
+                <View key={k} style={{ flexBasis: '30%', flexGrow: 1 }}>
                   <Campo
-                    etiqueta={k === 'sabado' ? 'Sábado' : k === 'corto' ? 'Corto' : 'Largo'}
+                    etiqueta={{ caba: 'CABA', corto: 'Corto', largo: 'Largo', xl: 'XL', sabado: 'Sábado' }[k]}
                     value={textoTarifas[k]}
                     onChangeText={(t) => setTextoTarifas((a) => ({ ...a, [k]: t }))}
                     keyboardType="number-pad"

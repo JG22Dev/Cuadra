@@ -62,7 +62,7 @@ const SECCIONES = [
   ['/', 'Panel'],
   ['/asignar', 'Asignar envíos'],
   ['/repartidores', 'Repartidores'],
-  ['/zonas', 'Zonas corto / largo'],
+  ['/zonas', 'Guía de zonas'],
   ['/liquidacion', 'Liquidación semanal'],
   ['/revisar', 'Revisar cargas'],
   ['/cierre', 'Cierre del día'],

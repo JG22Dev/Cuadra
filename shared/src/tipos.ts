@@ -2,7 +2,11 @@
 
 export type Rol = 'admin' | 'repartidor';
 export type Tipo = 'flex' | 'turbo' | 'particular' | 'xl';
-export type Distancia = 'corto' | 'largo';
+/** Zona de entrega (como Garano): CABA, Corto (GBA 1), Largo (GBA 2) y XL (GBA 3). */
+export type Distancia = 'caba' | 'corto' | 'largo' | 'xl';
+export const ZONAS: Distancia[] = ['caba', 'corto', 'largo', 'xl'];
+export const ETIQUETA_ZONA: Record<Distancia, string> = { caba: 'CABA', corto: 'Corto', largo: 'Largo', xl: 'XL' };
+export const SUB_ZONA: Record<Distancia, string> = { caba: 'Capital Federal', corto: 'GBA 1', largo: 'GBA 2', xl: 'GBA 3' };
 export type Estado = 'entregado' | 'ausente' | 'rechazado' | 'pendiente' | 'devuelto';
 
 export interface Perfil {
@@ -56,6 +60,17 @@ export interface Tarifas {
   corto: number;
   largo: number;
   sabado: number;
+  caba?: number;
+  xl?: number;
+}
+
+/** Precio de una zona. Si CABA o XL no tienen precio cargado, se pagan como Corto o Largo. */
+export function tarifaDeZona(t: Tarifas, z: Distancia): number {
+  const v = Number(t[z] ?? 0);
+  if (v > 0) return v;
+  if (z === 'caba') return Number(t.corto || 0);
+  if (z === 'xl') return Number(t.largo || 0);
+  return v;
 }
 
 /** Qué tipo de extra es. */

@@ -17,6 +17,9 @@ import {
   type Estado,
   type Periodo,
   type Tipo,
+  ETIQUETA_ZONA,
+  ZONAS,
+  type Distancia,
 } from '../shared';
 import { Estado_, Kpi, PDistancia, PEstado, Periodos } from '../ui/comun';
 import { EditarCarga } from '../ui/EditarCarga';
@@ -30,6 +33,7 @@ export function Panel() {
   const [fecha, setFecha] = useState(hoy());
   const [repartidor, setRepartidor] = useState('');
   const [partido, setPartido] = useState('');
+  const [zonaFiltro, setZonaFiltro] = useState<'' | Distancia>('');
   const [tipo, setTipo] = useState<'' | Tipo>('');
   const [estado, setEstado] = useState<'' | Estado | 'no'>('');
   const [buscar, setBuscar] = useState('');
@@ -54,13 +58,14 @@ export function Panel() {
         (!repartidor || c.repartidor_id === repartidor) &&
         (!partido || c.partido === partido) &&
         (!tipo || c.tipo === tipo) &&
+        (!zonaFiltro || c.distancia === zonaFiltro) &&
         (!estado || (estado === 'no' ? c.estado !== 'entregado' : c.estado === estado)) &&
         (!b ||
           claveDireccion(`${c.direccion} ${c.localidad}`).includes(b) ||
           (c.codigo ?? '').includes(buscar.trim()) ||
           normalizar(c.nota).includes(normalizar(buscar))),
     );
-  }, [cargas, repartidor, partido, tipo, estado, buscar]);
+  }, [cargas, repartidor, partido, tipo, zonaFiltro, estado, buscar]);
 
   const r = resumir(filtradas);
   const porRepartidor = useMemo(() => {
@@ -138,7 +143,7 @@ export function Panel() {
 
   async function cambiarTipo(c: Carga, nuevo: Tipo) {
     const { error: e } = await supabase.from('cargas').update({ tipo: nuevo }).eq('id', c.id);
-    if (e) return alert(/check/.test(e.message) ? 'Para usar XL falta correr la migración 005 en Supabase.' : mensajeError(e));
+    if (e) return alert(/check/.test(e.message) ? 'No se pudo cambiar el tipo.' : mensajeError(e));
     recargar();
   }
 
@@ -236,7 +241,14 @@ export function Panel() {
           <option value="flex">Solo Flex</option>
           <option value="turbo">Solo Turbo</option>
           <option value="particular">Solo particulares</option>
-          <option value="xl">Solo XL</option>
+        </select>
+        <select className="campo" aria-label="Zona" value={zonaFiltro} onChange={(e) => setZonaFiltro(e.target.value as '' | Distancia)}>
+          <option value="">Todas las zonas</option>
+          {ZONAS.map((z) => (
+            <option key={z} value={z}>
+              Solo {ETIQUETA_ZONA[z]}
+            </option>
+          ))}
         </select>
         <select className="campo" aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value as '' | Estado | 'no')}>
           <option value="">Todos los estados</option>
@@ -262,15 +274,8 @@ export function Panel() {
         <Kpi t="Paquetes" v={r.total} />
         <Kpi t="Flex" v={r.flex + r.turbo} />
         <Kpi t="Particulares" v={r.particular} />
-        <Kpi t="Turbo / XL" v={`${r.turbo} / ${r.xl}`} />
-        <Kpi
-          t="Cortos / Largos"
-          v={
-            <>
-              <span style={{ color: 'var(--azul)' }}>{r.cortos}</span> / <span style={{ color: 'var(--naranja)' }}>{r.largos}</span>
-            </>
-          }
-        />
+        <Kpi t="Turbo" v={r.turbo} />
+        <Kpi t="CABA · Corto · Largo · XL" v={ZONAS.map((z) => r.zonas[z]).join(' · ')} />
         <Kpi t="No entregados" v={r.noEntregados} tipo="ambar" />
       </div>
 
@@ -282,10 +287,10 @@ export function Panel() {
               <th>Repartidor</th>
               <th>Flex</th>
               <th>Turbo</th>
-              <th>XL</th>
               <th>Particulares</th>
-              <th>Cortos</th>
-              <th>Largos</th>
+              {ZONAS.map((z) => (
+                <th key={z}>{ETIQUETA_ZONA[z]}</th>
+              ))}
               <th>Entregados</th>
               <th>No entregados</th>
             </tr>
@@ -296,17 +301,17 @@ export function Panel() {
                 <td style={{ fontWeight: 600 }}>{p.nombre}</td>
                 <td>{p.r.flex}</td>
                 <td>{p.r.turbo}</td>
-                <td>{p.r.xl}</td>
                 <td>{p.r.particular}</td>
-                <td>{p.r.cortos}</td>
-                <td>{p.r.largos}</td>
+                {ZONAS.map((z) => (
+                  <td key={z}>{p.r.zonas[z]}</td>
+                ))}
                 <td>{p.r.entregados}</td>
                 <td>{p.r.noEntregados}</td>
               </tr>
             ))}
             {porRepartidor.length === 0 && (
               <tr>
-                <td colSpan={9} className="vacio">
+                <td colSpan={10} className="vacio">
                   Sin cargas en este período
                 </td>
               </tr>
@@ -444,7 +449,7 @@ export function Panel() {
                     value={c.tipo}
                     onChange={(e) => cambiarTipo(c, e.target.value as Tipo)}
                   >
-                    {(['flex', 'turbo', 'xl', 'particular'] as Tipo[]).map((t) => (
+                    {(['flex', 'turbo', 'particular', ...(c.tipo === 'xl' ? ['xl'] : [])] as Tipo[]).map((t) => (
                       <option key={t} value={t}>
                         {ETIQUETA_TIPO[t]}
                       </option>

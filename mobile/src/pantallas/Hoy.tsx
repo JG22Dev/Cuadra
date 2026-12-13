@@ -100,6 +100,8 @@ export function Hoy() {
               ['Particular', r.particular, '#C9CED6'],
               ['Cortos', r.cortos, '#9DB8FF'],
               ['Largos', r.largos, '#FFB58A'],
+              ...(r.zonas.caba ? [['CABA', r.zonas.caba, '#C9B8FF']] : []),
+              ...(r.zonas.xl ? [['XL', r.zonas.xl, '#FF9C95']] : []),
             ].map(([t, v, col]) => (
               <View key={String(t)} style={{ flex: 1, backgroundColor: c.oscuro2, borderRadius: 10, padding: 8 }}>
                 <Text style={{ color: String(col), fontSize: 11 }}>{t}</Text>

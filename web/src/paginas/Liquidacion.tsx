@@ -12,8 +12,10 @@ import {
   useDatos,
 } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
-import { diaDeCobro, ETIQUETA_EXTRA, ETIQUETA_QUIEN_PAGA, fechaCorta, hoy, liquidar, pesos, rango } from '../shared';
+import { diaDeCobro, ETIQUETA_EXTRA, ETIQUETA_QUIEN_PAGA, fechaCorta, hoy, liquidar, pesos, rango, tarifaDeZona } from '../shared';
 import { Estado_, Kpi, Periodos } from '../ui/comun';
+
+const NOMBRE_TARIFA = { caba: 'CABA', corto: 'Corto', largo: 'Largo', xl: 'XL', sabado: 'Sáb.' } as const;
 
 export function Liquidacion() {
   const [fecha, setFecha] = useState(hoy());
@@ -32,7 +34,7 @@ export function Liquidacion() {
   }, [desde, hasta]);
 
   // Tarifas que fijás vos para un repartidor (lo que le pagás). id = repartidor que estás editando.
-  const [editTarifas, setEditTarifas] = useState<{ id: string; corto: string; largo: string; sabado: string } | null>(null);
+  const [editTarifas, setEditTarifas] = useState<{ id: string; corto: string; largo: string; sabado: string; caba: string; xl: string } | null>(null);
   const [adelanto, setAdelanto] = useState({ repartidor: '', monto: '', fecha: hoy(), nota: '' });
   const [colecta, setColecta] = useState({ repartidor: '', lugar: '', cantidad: '', monto: '', fecha: hoy() });
 
@@ -43,7 +45,7 @@ export function Liquidacion() {
         const cargas = datos.cargas.filter((c) => c.repartidor_id === p.id);
         const colectas = datos.colectas.filter((c) => c.repartidor_id === p.id);
         const adelantos = datos.adelantos.filter((a) => a.repartidor_id === p.id);
-        const deEl = datos.tarifas.get(p.id) ?? { corto: 0, largo: 0, sabado: 0 };
+        const deEl = datos.tarifas.get(p.id) ?? { corto: 0, largo: 0, sabado: 0, caba: 0, xl: 0 };
         const mias = datos.mias.get(p.id) ?? null;
         // Se paga con TUS tarifas; si todavía no le cargaste, con las que puso él.
         const tarifas = mias ?? deEl;
@@ -63,7 +65,7 @@ export function Liquidacion() {
     if (!datos) return null;
     const pagas = filas.reduce((s, f) => s + f.l.aPagar, 0);
     const pagado = filas.reduce((s, f) => s + (f.pago ? Number(f.pago.monto) : 0), 0);
-    const paquetes = filas.reduce((s, f) => s + f.l.cortos + f.l.largos, 0);
+    const paquetes = filas.reduce((s, f) => s + f.l.cabas + f.l.cortos + f.l.largos + f.l.xls + f.l.sabado, 0);
     return { pagas, pagado, falta: Math.max(0, pagas - pagado), paquetes };
   }, [datos, filas]);
 
@@ -75,13 +77,17 @@ export function Liquidacion() {
       corto: n(editTarifas.corto),
       largo: n(editTarifas.largo),
       sabado: n(editTarifas.sabado),
+      caba: n(editTarifas.caba),
+      xl: n(editTarifas.xl),
       actualizado_en: new Date().toISOString(),
     });
     if (e) {
       return alert(
         /tarifas_admin/.test(e.message)
           ? 'Falta un paso en Supabase: corré el archivo supabase/migrations/005_tarifas_admin_y_fotos.sql en el SQL Editor.'
-          : mensajeError(e),
+          : /caba|xl/.test(e.message)
+            ? 'Para los precios de CABA y XL falta correr la migración 010 en Supabase.'
+            : mensajeError(e),
       );
     }
     setEditTarifas(null);
@@ -162,11 +168,26 @@ export function Liquidacion() {
 
   function exportar() {
     descargarCsv(`liquidacion-${desde}.csv`, [
-      ['Repartidor', 'Cortos', 'Largos', 'Sábado', 'Particulares (incl.)', 'Extras que pagás', 'Subtotal', 'Adelantos', 'A pagar', 'Pagado'],
+      [
+        'Repartidor',
+        'CABA',
+        'Cortos',
+        'Largos',
+        'XL',
+        'Sábado',
+        'Particulares (incl.)',
+        'Extras que pagás',
+        'Subtotal',
+        'Adelantos',
+        'A pagar',
+        'Pagado',
+      ],
       ...filas.map((f) => [
         nombreDe(f.p),
+        f.l.cabas,
         f.l.cortos,
         f.l.largos,
+        f.l.xls,
         f.l.sabado,
         f.particulares,
         f.l.importeColectas,
@@ -214,9 +235,11 @@ export function Liquidacion() {
           <thead>
             <tr>
               <th>Repartidor</th>
-              <th>Tarifa (corto / largo / sáb.)</th>
+              <th>Tarifa (CABA / corto / largo / XL / sáb.)</th>
+              <th>CABA</th>
               <th>Cortos</th>
               <th>Largos</th>
+              <th>XL</th>
               <th>De sábado</th>
               <th>Partic. (incl.)</th>
               <th>Extras tuyos</th>
@@ -236,13 +259,20 @@ export function Liquidacion() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {editando && editTarifas ? (
                       <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                        {(['corto', 'largo', 'sabado'] as const).map((k) => (
+                        {(['caba', 'corto', 'largo', 'xl', 'sabado'] as const).map((k) => (
                           <input
                             key={k}
                             className="campo"
-                            style={{ width: 74, minHeight: 32 }}
-                            aria-label={k === 'sabado' ? 'Sábado' : k === 'corto' ? 'Corto' : 'Largo'}
-                            placeholder={k === 'sabado' ? 'Sáb.' : k === 'corto' ? 'Corto' : 'Largo'}
+                            style={{ width: 70, minHeight: 32 }}
+                            aria-label={NOMBRE_TARIFA[k]}
+                            placeholder={NOMBRE_TARIFA[k]}
+                            title={
+                              k === 'caba'
+                                ? 'Si lo dejás vacío, CABA se paga como Corto'
+                                : k === 'xl'
+                                  ? 'Si lo dejás vacío, XL se paga como Largo'
+                                  : undefined
+                            }
                             inputMode="numeric"
                             value={editTarifas[k]}
                             onChange={(e) => setEditTarifas({ ...editTarifas, [k]: e.target.value })}
@@ -260,7 +290,9 @@ export function Liquidacion() {
                         {sinTarifas ? (
                           <span style={{ color: 'var(--ambar)' }}>sin tarifa</span>
                         ) : (
-                          `${pesos(f.tarifas.corto)} / ${pesos(f.tarifas.largo)} / ${pesos(f.tarifas.sabado)}`
+                          (['caba', 'corto', 'largo', 'xl', 'sabado'] as const)
+                            .map((k) => pesos(k === 'sabado' ? f.tarifas.sabado : tarifaDeZona(f.tarifas, k)))
+                            .join(' / ')
                         )}{' '}
                         <button
                           className="enlace"
@@ -271,6 +303,8 @@ export function Liquidacion() {
                               corto: String(f.tarifas.corto || ''),
                               largo: String(f.tarifas.largo || ''),
                               sabado: String(f.tarifas.sabado || ''),
+                              caba: String(f.tarifas.caba || ''),
+                              xl: String(f.tarifas.xl || ''),
                             })
                           }
                         >
@@ -288,8 +322,10 @@ export function Liquidacion() {
                       </span>
                     )}
                   </td>
+                  <td>{f.l.cabas}</td>
                   <td>{f.l.cortos}</td>
                   <td>{f.l.largos}</td>
+                  <td>{f.l.xls}</td>
                   <td>{f.l.sabado}</td>
                   <td>{f.particulares}</td>
                   <td>{pesos(f.l.importeColectas)}</td>

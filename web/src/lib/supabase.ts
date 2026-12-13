@@ -7,8 +7,7 @@ export const configurado = Boolean(url && clave);
 export const supabase = createClient(url || 'https://falta-configurar.supabase.co', clave || 'falta');
 
 export function mensajeError(e: unknown): string {
-  const msg =
-    e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+  const msg = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
   if (/invalid login credentials/i.test(msg)) return 'Usuario o contraseña incorrectos';
   if (/failed to fetch|network/i.test(msg)) return 'Sin conexión. Probá de nuevo.';
   if (/duplicate key|already exists/i.test(msg)) return 'Eso ya estaba cargado';

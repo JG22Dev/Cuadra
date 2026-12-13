@@ -1,7 +1,7 @@
 // Auditoría: anotar qué páginas mira el admin, contar novedades y pasar cada registro a palabras.
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ETIQUETA_ESTADO, ETIQUETA_EXTRA, ETIQUETA_TIPO } from '../shared';
+import { ETIQUETA_ESTADO, ETIQUETA_EXTRA, ETIQUETA_TIPO, ETIQUETA_ZONA, type Distancia } from '../shared';
 import { supabase } from './supabase';
 
 export interface Registro {
@@ -110,7 +110,7 @@ const TABLA: Record<string, string> = {
 
 const CAMPO: Record<string, string> = {
   estado: 'Estado',
-  distancia: 'Corto / largo',
+  distancia: 'Zona',
   repartidor_id: 'Repartidor',
   direccion: 'Dirección',
   localidad: 'Localidad',
@@ -126,6 +126,8 @@ const CAMPO: Record<string, string> = {
   cobrado: 'Cobrado',
   corto: 'Corto',
   largo: 'Largo',
+  caba: 'CABA',
+  xl: 'XL',
   sabado: 'Sábado',
   activo: 'Activo',
   rol: 'Rol',
@@ -149,10 +151,10 @@ export function valorLegible(campo: string, v: unknown, nombre: (id: string) => 
   if (campo === 'repartidor_id') return nombre(String(v));
   if (campo === 'estado') return ETIQUETA_ESTADO[v as keyof typeof ETIQUETA_ESTADO] ?? String(v);
   if (campo === 'tipo') return ETIQUETA_TIPO[v as keyof typeof ETIQUETA_TIPO] ?? ETIQUETA_EXTRA[v as keyof typeof ETIQUETA_EXTRA] ?? String(v);
-  if (campo === 'distancia') return v === 'corto' ? 'Corto' : v === 'largo' ? 'Largo' : String(v);
+  if (campo === 'distancia') return ETIQUETA_ZONA[v as Distancia] ?? String(v);
   if (typeof v === 'boolean') return v ? 'sí' : 'no';
   if (campo === 'revisado_en' || campo === 'pagado_en') return 'sí';
-  if (['monto', 'corto', 'largo', 'sabado'].includes(campo)) return `$${Number(v).toLocaleString('es-AR')}`;
+  if (['monto', 'corto', 'largo', 'sabado', 'caba', 'xl'].includes(campo) && typeof v !== 'string') return `$${Number(v).toLocaleString('es-AR')}`;
   return String(v);
 }
 

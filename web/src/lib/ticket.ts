@@ -1,22 +1,13 @@
 // Ticket / hoja de control de un repartidor: cantidades por zona y el detalle de cada envío.
 // Se abre en una pestaña lista para imprimir o "Guardar como PDF", y queda guardado en el historial.
-import { fechaCorta, fechaLarga, hoy, type Carga } from '../shared';
+import { ETIQUETA_ZONA, SUB_ZONA, ZONAS, fechaCorta, fechaLarga, hoy, type Carga, type Distancia } from '../shared';
 import { supabase } from './supabase';
 
-export interface Cantidades {
-  corto: number;
-  largo: number;
-  xl: number;
-  total: number;
-}
+export type Cantidades = Record<Distancia, number> & { total: number };
 
 export function contarZonas(cargas: Carga[]): Cantidades {
-  const r = { corto: 0, largo: 0, xl: 0, total: cargas.length };
-  for (const c of cargas) {
-    if (c.tipo === 'xl') r.xl++;
-    else if (c.distancia === 'largo') r.largo++;
-    else r.corto++;
-  }
+  const r: Cantidades = { caba: 0, corto: 0, largo: 0, xl: 0, total: cargas.length };
+  for (const c of cargas) r[c.distancia] = (r[c.distancia] ?? 0) + 1;
   return r;
 }
 
@@ -55,7 +46,7 @@ export function abrirTicket(t: { numero: number | null; repartidor: string; carg
   const n = contarZonas(t.cargas);
   const fechas = [...new Set(t.cargas.map((c) => c.fecha_retiro))].sort();
   const dias = fechas.length > 1 ? `${fechaCorta(fechas[0])} al ${fechaCorta(fechas[fechas.length - 1])}` : fechas[0] ? fechaLarga(fechas[0]) : '';
-  const zona = (c: Carga) => (c.tipo === 'xl' ? 'XL' : c.distancia === 'largo' ? 'Largo' : 'Corto');
+  const zona = (c: Carga) => ETIQUETA_ZONA[c.distancia] ?? c.distancia;
   const filas = [...t.cargas]
     .sort(
       (a, b) =>
@@ -87,7 +78,7 @@ export function abrirTicket(t: { numero: number | null; repartidor: string; carg
   <div class="sub">Ticket ${t.numero ? String(t.numero).padStart(4, '0') : '(sin número)'} · emitido ${esc(fechaCorta(hoy()))}</div>
   <h2>${esc(t.repartidor)} <span style="font-weight:400;color:#666;font-size:15px">· ${esc(dias)}</span></h2>
   <table class="res"><thead><tr><th>Zona</th><th>Envíos</th></tr></thead><tbody>
-    <tr><td>Corto</td><td>${n.corto}</td></tr><tr><td>Largo</td><td>${n.largo}</td></tr><tr><td>XL</td><td>${n.xl}</td></tr>
+    ${ZONAS.map((z) => `<tr><td>${ETIQUETA_ZONA[z]} <span class="g" style="font-size:12px">${SUB_ZONA[z]}</span></td><td>${n[z] ?? 0}</td></tr>`).join('')}
     <tr class="total"><td>Total de envíos</td><td>${n.total}</td></tr></tbody></table>
   ${t.nota ? `<p class="g">${esc(t.nota)}</p>` : ''}
   <table class="det"><thead><tr><th>#</th><th>Dirección</th><th>Código</th><th>Zona</th><th>✓</th></tr></thead><tbody>${filas}</tbody></table>

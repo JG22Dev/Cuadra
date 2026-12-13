@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { nombreDe } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
 import { abrirTicket, listarTickets, type Ticket } from '../lib/ticket';
-import { fechaCorta, type Carga, type Perfil } from '../shared';
+import { ETIQUETA_ZONA, ZONAS, fechaCorta, type Carga, type Perfil } from '../shared';
 
 export function Tickets({ porId }: { porId: Map<string, Perfil> }) {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
@@ -67,8 +67,8 @@ export function Tickets({ porId }: { porId: Map<string, Perfil> }) {
           <div style={{ flex: '1 1 240px' }}>
             <b>{nombreDe(porId.get(t.repartidor_id))}</b>
             <div style={{ fontSize: 13, color: 'var(--gris)' }}>
-              Ticket {String(t.id).padStart(4, '0')} · {fechaCorta(t.fecha)} · {t.cantidades.total} envíos (Corto {t.cantidades.corto} · Largo{' '}
-              {t.cantidades.largo} · XL {t.cantidades.xl})
+              Ticket {String(t.id).padStart(4, '0')} · {fechaCorta(t.fecha)} · {t.cantidades.total} envíos (
+              {ZONAS.map((z) => `${ETIQUETA_ZONA[z]} ${t.cantidades[z] ?? 0}`).join(' · ')})
             </div>
           </div>
           <button className="boton borde chico" onClick={() => reimprimir(t)}>

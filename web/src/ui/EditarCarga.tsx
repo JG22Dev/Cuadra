@@ -3,7 +3,20 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { localidades, nombreDe, useDatos } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
-import { ETIQUETA_ESTADO, ETIQUETA_TIPO, buscarZona, hoy, type Carga, type Distancia, type Estado, type Perfil, type Tipo } from '../shared';
+import {
+  ETIQUETA_ESTADO,
+  ETIQUETA_TIPO,
+  ETIQUETA_ZONA,
+  SUB_ZONA,
+  ZONAS,
+  buscarZona,
+  hoy,
+  type Carga,
+  type Distancia,
+  type Estado,
+  type Perfil,
+  type Tipo,
+} from '../shared';
 
 export function EditarCarga({
   carga,
@@ -115,16 +128,19 @@ export function EditarCarga({
               <input className="campo" value={v.partido} onChange={(e) => cambiar('partido', e.target.value)} />
             </label>
             <label className="etiqueta">
-              Corto / largo
+              Zona
               <select className="campo" value={v.distancia} onChange={(e) => cambiar('distancia', e.target.value as Distancia)}>
-                <option value="corto">Corto</option>
-                <option value="largo">Largo</option>
+                {ZONAS.map((z) => (
+                  <option key={z} value={z}>
+                    {ETIQUETA_ZONA[z]} · {SUB_ZONA[z]}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="etiqueta">
               Tipo
               <select className="campo" value={v.tipo} onChange={(e) => cambiar('tipo', e.target.value as Tipo)}>
-                {(['flex', 'turbo', 'xl', 'particular'] as Tipo[]).map((t) => (
+                {(['flex', 'turbo', 'particular', ...(carga.tipo === 'xl' ? ['xl'] : [])] as Tipo[]).map((t) => (
                   <option key={t} value={t}>
                     {ETIQUETA_TIPO[t]}
                   </option>

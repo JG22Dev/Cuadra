@@ -209,3 +209,22 @@ describe('otros formatos de Cardinal', () => {
     expect(filas[0]).toMatchObject({ chofer: 'JAVIER JAVIER', fecha: '2026-12-10', sinEstado: true });
   });
 });
+
+describe('cuatro zonas (CABA, Corto, Largo, XL)', () => {
+  it('liquida cada zona con su precio; CABA y XL sin precio se pagan como Corto y Largo', () => {
+    const c = (distancia: 'caba' | 'corto' | 'largo' | 'xl') => ({ distancia, estado: 'entregado' as const, fecha_retiro: '2026-12-09' });
+    const cargas = [c('caba'), c('corto'), c('largo'), c('xl'), c('xl')];
+    const con = liquidar(cargas, { corto: 1000, largo: 1500, sabado: 0, caba: 1200, xl: 2500 });
+    expect([con.cabas, con.cortos, con.largos, con.xls]).toEqual([1, 1, 1, 2]);
+    expect(con.subtotal).toBe(1200 + 1000 + 1500 + 5000);
+    const sin = liquidar(cargas, { corto: 1000, largo: 1500, sabado: 0 });
+    expect(sin.subtotal).toBe(1000 + 1000 + 1500 + 3000);
+  });
+  it('resumen por zona', () => {
+    const r = resumir([
+      { tipo: 'flex', distancia: 'caba', estado: 'entregado' },
+      { tipo: 'flex', distancia: 'xl', estado: 'pendiente' },
+    ]);
+    expect(r.zonas).toEqual({ caba: 1, corto: 0, largo: 0, xl: 1 });
+  });
+});

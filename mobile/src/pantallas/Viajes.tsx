@@ -4,8 +4,8 @@ import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCargas, type CargaVista } from '../lib/useCargas';
 import type { Rutas } from '../navegacion';
-import { ETIQUETA_TIPO, fechaLarga, hoy, hora, rango, resumir, type Periodo } from '../shared';
-import { Numero, PildoraDistancia, PildoraEstado, Titulo, Vacio, c, s } from '../ui/componentes';
+import { ETIQUETA_TIPO, ETIQUETA_ZONA, ZONAS, fechaLarga, hoy, hora, rango, resumir, type Periodo } from '../shared';
+import { COLOR_ZONA, Numero, PildoraDistancia, PildoraEstado, Titulo, Vacio, c, s } from '../ui/componentes';
 import { SelectorPeriodo } from '../ui/SelectorPeriodo';
 
 type Filtro = 'todos' | 'entregados' | 'no';
@@ -41,8 +41,9 @@ export function Viajes() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Numero etiqueta="Flex" valor={r.flex + r.turbo} />
               <Numero etiqueta="Partic." valor={r.particular} />
-              <Numero etiqueta="Cortos" valor={r.cortos} color={c.azul} />
-              <Numero etiqueta="Largos" valor={r.largos} color={c.naranja} />
+              {ZONAS.filter((z) => z === 'corto' || z === 'largo' || r.zonas[z]).map((z) => (
+                <Numero key={z} etiqueta={ETIQUETA_ZONA[z]} valor={r.zonas[z]} color={COLOR_ZONA[z].color} />
+              ))}
             </View>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
               {(

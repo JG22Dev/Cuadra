@@ -6,7 +6,7 @@ import { actualizarCarga, cargasPendientes } from '../lib/datos';
 import { useSesion } from '../lib/sesion';
 import { mensajeError } from '../lib/supabase';
 import type { PropsDe } from '../navegacion';
-import { ETIQUETA_TIPO, fechaCorta, hoy, type Carga } from '../shared';
+import { ETIQUETA_TIPO, ETIQUETA_ZONA, fechaCorta, hoy, type Carga } from '../shared';
 import { Boton, PildoraEstado, Tarjeta, Vacio, c, s } from '../ui/componentes';
 
 export function Pendientes({ navigation }: PropsDe<'Pendientes'>) {
@@ -73,7 +73,7 @@ export function Pendientes({ navigation }: PropsDe<'Pendientes'>) {
                 {item.localidad ? `, ${item.localidad}` : ''}
               </Text>
               <Text style={s.filaSub}>
-                {ETIQUETA_TIPO[item.tipo]} · {item.distancia === 'corto' ? 'Corto' : 'Largo'}
+                {ETIQUETA_TIPO[item.tipo]} · {ETIQUETA_ZONA[item.distancia] ?? item.distancia}
               </Text>
             </View>
             <PildoraEstado e={item.estado} />

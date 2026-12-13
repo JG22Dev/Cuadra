@@ -9,8 +9,12 @@ import {
   cambiosParaCorregir,
   claveDireccion,
   compararCarga,
+  ETIQUETA_ZONA,
+  SUB_ZONA,
+  ZONAS,
   fechaCorta,
   hoy,
+  type Distancia,
   type Carga,
   type Diferencia,
   type Perfil,
@@ -174,15 +178,12 @@ export function AsignarFotos({
     }
   }
 
-  async function cambiarZona(c: Carga, z: 'corto' | 'largo' | 'xl') {
-    const cambios: Partial<Carga> =
-      z === 'xl'
-        ? { tipo: c.tipo === 'xl' ? 'flex' : 'xl' }
-        : { distancia: z, distancia_cambiada: true, ...(c.tipo === 'xl' ? { tipo: 'flex' as const } : {}) };
+  async function cambiarZona(c: Carga, z: Distancia) {
+    const cambios: Partial<Carga> = { distancia: z, distancia_cambiada: true, ...(c.tipo === 'xl' ? { tipo: 'flex' as const } : {}) };
     setCargas((cs) => (cs ?? []).map((x) => (x.id === c.id ? { ...x, ...cambios } : x)));
     const { error: e } = await supabase.from('cargas').update(cambios).eq('id', c.id);
     if (e) {
-      setError(/check/.test(e.message) ? 'Para usar XL falta correr la migración 005 en Supabase.' : mensajeError(e));
+      setError(/check/.test(e.message) ? 'Para usar CABA y XL falta correr la migración 010 en Supabase.' : mensajeError(e));
       cargar();
     }
   }
@@ -477,7 +478,7 @@ export function AsignarFotos({
                       ? 'Falta identificación'
                       : !x.c.direccion
                         ? 'Sin dirección'
-                        : !x.c.partido && !x.c.distancia_cambiada && x.c.tipo !== 'xl'
+                        : !x.c.partido && !x.c.distancia_cambiada
                           ? 'Elegí la zona'
                           : '';
                     return (
@@ -514,14 +515,16 @@ export function AsignarFotos({
                         </td>
                         <td>
                           <span className="chips-zona">
-                            {(['corto', 'largo', 'xl'] as const).map((z) => {
-                              const activo = z === 'xl' ? x.c.tipo === 'xl' : x.c.tipo !== 'xl' && x.c.distancia === z;
-                              return (
-                                <button key={z} className={activo ? 'activo' : undefined} disabled={ocupado} onClick={() => cambiarZona(x.c, z)}>
-                                  {z === 'corto' ? 'Corto' : z === 'largo' ? 'Largo' : 'XL'}
-                                </button>
-                              );
-                            })}
+                            {ZONAS.map((z) => (
+                              <button
+                                key={z}
+                                className={x.c.distancia === z ? 'activo' : undefined}
+                                disabled={ocupado}
+                                onClick={() => cambiarZona(x.c, z)}
+                              >
+                                {ETIQUETA_ZONA[z]}
+                              </button>
+                            ))}
                           </span>
                         </td>
                         <td style={{ fontSize: 13, color: falta ? 'var(--ambar)' : 'var(--verde)', fontWeight: 600 }}>{falta || 'Listo'}</td>
@@ -553,18 +556,14 @@ export function AsignarFotos({
               </div>
               <table className="resumen-zonas">
                 <tbody>
-                  <tr>
-                    <td>Corto</td>
-                    <td>{resumen.corto}</td>
-                  </tr>
-                  <tr>
-                    <td>Largo</td>
-                    <td>{resumen.largo}</td>
-                  </tr>
-                  <tr>
-                    <td>XL</td>
-                    <td>{resumen.xl}</td>
-                  </tr>
+                  {ZONAS.map((z) => (
+                    <tr key={z}>
+                      <td>
+                        {ETIQUETA_ZONA[z]} <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--gris)' }}>{SUB_ZONA[z]}</span>
+                      </td>
+                      <td>{resumen[z]}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
               <label className="etiqueta">

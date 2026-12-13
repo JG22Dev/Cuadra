@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import { cargasEntre, nombreDe, perfiles, useDatos } from '../lib/api';
 import { supabase } from '../lib/supabase';
-import { ETIQUETA_ESTADO, ETIQUETA_TIPO, fechaLarga, hoy, hora, resumir, type Carga } from '../shared';
+import { ETIQUETA_ESTADO, ETIQUETA_TIPO, ETIQUETA_ZONA, ZONAS, fechaLarga, hoy, hora, resumir, type Carga } from '../shared';
 import { Estado_ } from '../ui/comun';
 
 const COLORES = ['#1F4FD1', '#0E7C7B', '#7A3FD1', '#C2410C', '#B8860B', '#BE185D', '#3A4250'];
@@ -157,8 +157,11 @@ export function Mapa() {
             Mostrar no entregados (punto con borde)
           </label>
           <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <span className="pildora p-corto">Corto {r.cortos}</span>
-            <span className="pildora p-largo">Largo {r.largos}</span>
+            {ZONAS.filter((z) => r.zonas[z]).map((z) => (
+              <span key={z} className={`pildora p-${z}`}>
+                {ETIQUETA_ZONA[z]} {r.zonas[z]}
+              </span>
+            ))}
           </div>
           {(ubicando || sinUbicacion.length > 0) && (
             <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -212,7 +215,7 @@ export function Mapa() {
                     <br />
                     {nombreDe(porId.get(c.repartidor_id))} · {hora(c.creado_en)}
                     <br />
-                    {ETIQUETA_TIPO[c.tipo]} · {c.distancia === 'corto' ? 'Corto' : 'Largo'} · {ETIQUETA_ESTADO[c.estado]}
+                    {ETIQUETA_TIPO[c.tipo]} · {ETIQUETA_ZONA[c.distancia]} · {ETIQUETA_ESTADO[c.estado]}
                   </Popup>
                 </CircleMarker>
               );

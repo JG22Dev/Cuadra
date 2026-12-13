@@ -40,7 +40,12 @@ export const pagosDeSemana = (semana: string) => todas<Pago>(() => supabase.from
 
 export async function tarifasDeTodos(): Promise<Map<string, Tarifas>> {
   const filas = await todas<Tarifas & { repartidor_id: string }>(() => supabase.from('tarifas').select('*'));
-  return new Map(filas.map((f) => [f.repartidor_id, { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado) }]));
+  return new Map(
+    filas.map((f) => [
+      f.repartidor_id,
+      { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado), caba: Number(f.caba ?? 0), xl: Number(f.xl ?? 0) },
+    ]),
+  );
 }
 
 /** Tarifas que fijó el admin para cada repartidor (lo que él les paga). Si falta la tabla (005), devuelve vacío. */
@@ -48,7 +53,10 @@ export async function tarifasAdmin(): Promise<Map<string, Tarifas>> {
   const { data, error } = await supabase.from('tarifas_admin').select('*');
   if (error) return new Map();
   return new Map(
-    ((data as (Tarifas & { repartidor_id: string })[]) ?? []).map((f) => [f.repartidor_id, { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado) }]),
+    ((data as (Tarifas & { repartidor_id: string })[]) ?? []).map((f) => [
+      f.repartidor_id,
+      { corto: Number(f.corto), largo: Number(f.largo), sabado: Number(f.sabado), caba: Number(f.caba ?? 0), xl: Number(f.xl ?? 0) },
+    ]),
   );
 }
 

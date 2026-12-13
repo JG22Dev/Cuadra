@@ -1,8 +1,8 @@
 import { useSesion } from '../lib/sesion';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { normalizar, sugerirDistancia, type Distancia, type Estado, type Localidad, type Tipo } from '../shared';
-import { Campo, Etiqueta, Opciones, c } from './componentes';
+import { ETIQUETA_ZONA, ZONAS, normalizar, sugerirDistancia, type Distancia, type Estado, type Localidad, type Tipo } from '../shared';
+import { COLOR_ZONA, Campo, Etiqueta, Opciones, c } from './componentes';
 
 export interface ValoresCarga {
   direccion: string;
@@ -88,16 +88,13 @@ export function CamposCarga({
 
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Etiqueta>Distancia</Etiqueta>
+          <Etiqueta>Zona</Etiqueta>
           {v.partido ? <Text style={{ fontSize: 11, color: c.gris }}>Sugerido: {sugerida}</Text> : null}
         </View>
         <Opciones<Distancia>
           valor={v.distancia}
           onChange={(distancia) => set({ distancia, distancia_cambiada: distancia !== sugerida })}
-          opciones={[
-            { valor: 'corto', texto: 'Corto' },
-            { valor: 'largo', texto: 'Largo', color: c.naranja, fondo: c.naranjaSuave },
-          ]}
+          opciones={ZONAS.map((z) => ({ valor: z, texto: ETIQUETA_ZONA[z], color: COLOR_ZONA[z].color, fondo: COLOR_ZONA[z].fondo }))}
         />
       </View>
 

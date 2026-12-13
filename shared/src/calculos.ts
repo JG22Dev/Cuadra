@@ -1,7 +1,7 @@
 // Cuentas: resúmenes, plata de la semana y envíos repetidos.
 import { esSabado } from './fechas';
 import { normalizar } from './etiqueta';
-import { loPagaElAdmin, type Adelanto, type Carga, type Colecta, type Tarifas } from './tipos';
+import { loPagaElAdmin, tarifaDeZona, type Adelanto, type Carga, type Colecta, type Distancia, type Tarifas } from './tipos';
 
 export interface Resumen {
   total: number;
@@ -11,17 +11,31 @@ export interface Resumen {
   xl: number;
   cortos: number;
   largos: number;
+  /** cuántos hay de cada zona (CABA, Corto, Largo, XL) */
+  zonas: Record<Distancia, number>;
   entregados: number;
   noEntregados: number;
 }
 
 export function resumir(cargas: Pick<Carga, 'tipo' | 'distancia' | 'estado'>[]): Resumen {
-  const r: Resumen = { total: 0, flex: 0, turbo: 0, particular: 0, xl: 0, cortos: 0, largos: 0, entregados: 0, noEntregados: 0 };
+  const r: Resumen = {
+    total: 0,
+    flex: 0,
+    turbo: 0,
+    particular: 0,
+    xl: 0,
+    cortos: 0,
+    largos: 0,
+    zonas: { caba: 0, corto: 0, largo: 0, xl: 0 },
+    entregados: 0,
+    noEntregados: 0,
+  };
   for (const c of cargas) {
     r.total++;
     r[c.tipo] = (r[c.tipo] ?? 0) + 1;
+    r.zonas[c.distancia] = (r.zonas[c.distancia] ?? 0) + 1;
     if (c.distancia === 'corto') r.cortos++;
-    else r.largos++;
+    else if (c.distancia === 'largo') r.largos++;
     if (c.estado === 'entregado') r.entregados++;
     else if (c.estado !== 'devuelto') r.noEntregados++;
   }
@@ -32,9 +46,13 @@ export interface Liquidacion {
   /** paquetes entregados que se cobran, separados por cómo se pagan */
   cortos: number;
   largos: number;
+  cabas: number;
+  xls: number;
   sabado: number;
   importeCortos: number;
   importeLargos: number;
+  importeCabas: number;
+  importeXls: number;
   importeSabado: number;
   colectas: number;
   importeColectas: number;
@@ -54,29 +72,34 @@ export function liquidar(
   colectas: Pick<Colecta, 'monto' | 'lo_pago_yo'>[] = [],
   adelantos: Pick<Adelanto, 'monto'>[] = [],
 ): Liquidacion {
-  let cortos = 0;
-  let largos = 0;
+  const n: Record<Distancia, number> = { caba: 0, corto: 0, largo: 0, xl: 0 };
   let sabado = 0;
   for (const c of cargas) {
     if (c.estado !== 'entregado') continue;
     if (esSabado(c.fecha_retiro)) sabado++;
-    else if (c.distancia === 'corto') cortos++;
-    else largos++;
+    else n[c.distancia] = (n[c.distancia] ?? 0) + 1;
   }
-  const importeCortos = cortos * Number(tarifas.corto || 0);
-  const importeLargos = largos * Number(tarifas.largo || 0);
+  const { corto: cortos, largo: largos, caba: cabas, xl: xls } = n;
+  const importeCortos = cortos * tarifaDeZona(tarifas, 'corto');
+  const importeLargos = largos * tarifaDeZona(tarifas, 'largo');
+  const importeCabas = cabas * tarifaDeZona(tarifas, 'caba');
+  const importeXls = xls * tarifaDeZona(tarifas, 'xl');
   const importeSabado = sabado * Number(tarifas.sabado || 0);
   // Solo los extras que el admin marcó como suyos (los demás los paga otro).
   const deAdmin = colectas.filter(loPagaElAdmin);
   const importeColectas = deAdmin.reduce((s, c) => s + Number(c.monto || 0), 0);
-  const subtotal = importeCortos + importeLargos + importeSabado + importeColectas;
+  const subtotal = importeCortos + importeLargos + importeCabas + importeXls + importeSabado + importeColectas;
   const totalAdelantos = adelantos.reduce((s, a) => s + Number(a.monto || 0), 0);
   return {
     cortos,
     largos,
+    cabas,
+    xls,
     sabado,
     importeCortos,
     importeLargos,
+    importeCabas,
+    importeXls,
     importeSabado,
     colectas: deAdmin.length,
     importeColectas,

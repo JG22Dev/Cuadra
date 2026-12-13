@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
 import type { Distancia, Estado } from '../shared';
-import { ETIQUETA_ESTADO } from '../shared';
+import { ETIQUETA_ESTADO, ETIQUETA_ZONA } from '../shared';
 
 export const c = {
   fondo: '#F4F5F7',
@@ -129,8 +129,17 @@ export function Pildora({ texto, color, fondo }: { texto: string; color: string;
   );
 }
 
+/** Colores de cada zona (CABA, Corto, Largo, XL). */
+export const COLOR_ZONA: Record<Distancia, { color: string; fondo: string }> = {
+  caba: { color: '#5B34C7', fondo: '#F1ECFF' },
+  corto: { color: c.azul, fondo: c.azulSuave },
+  largo: { color: c.naranja, fondo: c.naranjaSuave },
+  xl: { color: c.rojo, fondo: c.rojoSuave },
+};
+
 export function PildoraDistancia({ d }: { d: Distancia }) {
-  return d === 'corto' ? <Pildora texto="Corto" color={c.azul} fondo={c.azulSuave} /> : <Pildora texto="Largo" color={c.naranja} fondo={c.naranjaSuave} />;
+  const z = COLOR_ZONA[d] ?? COLOR_ZONA.corto;
+  return <Pildora texto={ETIQUETA_ZONA[d] ?? d} color={z.color} fondo={z.fondo} />;
 }
 
 export function PildoraEstado({ e }: { e: Estado }) {

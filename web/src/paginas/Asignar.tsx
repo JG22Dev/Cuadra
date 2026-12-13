@@ -11,6 +11,8 @@ import {
   type Carga,
   type Distancia,
   type FilaLogistica,
+  ETIQUETA_ZONA,
+  ZONAS,
 } from '../shared';
 import { AsignarFotos } from './AsignarFotos';
 import { Tickets } from './Tickets';
@@ -499,9 +501,9 @@ export function Asignar() {
                                   gap: 4,
                                   alignItems: 'center',
                                 }}
-                                title="Esta localidad no está en tus zonas: elegí corto o largo"
+                                title="Esta localidad no está en tu guía de zonas: elegí la zona"
                               >
-                                {(['corto', 'largo'] as Distancia[]).map((d) => (
+                                {ZONAS.map((d) => (
                                   <button
                                     key={d}
                                     className={elegida === d ? 'boton primario chico' : 'boton borde chico'}
@@ -512,7 +514,7 @@ export function Asignar() {
                                       }))
                                     }
                                   >
-                                    {d === 'corto' ? 'Corto' : 'Largo'}
+                                    {ETIQUETA_ZONA[d]}
                                   </button>
                                 ))}
                               </span>

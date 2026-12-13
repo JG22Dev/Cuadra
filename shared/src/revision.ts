@@ -1,6 +1,6 @@
 import { claveDireccion } from './calculos';
 import { normalizar } from './etiqueta';
-import { ETIQUETA_ESTADO, ETIQUETA_TIPO, type Carga, type Distancia, type Estado, type Tipo } from './tipos';
+import { ETIQUETA_ESTADO, ETIQUETA_TIPO, ETIQUETA_ZONA, type Carga, type Distancia, type Estado, type Tipo } from './tipos';
 
 /**
  * Revisión de cargas: compara lo que cargó un repartidor con un dato de referencia
@@ -27,7 +27,7 @@ export interface Referencia {
   estado?: Estado;
 }
 
-const NOMBRE_DISTANCIA: Record<Distancia, string> = { corto: 'Corto', largo: 'Largo' };
+const NOMBRE_DISTANCIA = ETIQUETA_ZONA;
 const sinPuntos = (t: string) => normalizar(t).replace(/\b(este|oeste|centro|norte|sur)\b/g, '').replace(/\s+/g, ' ').trim();
 const zonaTexto = (localidad?: string, partido?: string) => [localidad, partido].filter(Boolean).join(', ') || '(sin zona)';
 

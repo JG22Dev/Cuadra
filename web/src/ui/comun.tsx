@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ETIQUETA_ESTADO, moverPeriodo, textoPeriodo, type Distancia, type Estado, type Periodo } from '../shared';
+import { ETIQUETA_ESTADO, ETIQUETA_ZONA, moverPeriodo, textoPeriodo, type Distancia, type Estado, type Periodo } from '../shared';
 
 export function PDistancia({ d }: { d: Distancia }) {
-  return <span className={`pildora p-${d}`}>{d === 'corto' ? 'Corto' : 'Largo'}</span>;
+  return <span className={`pildora p-${d}`}>{ETIQUETA_ZONA[d] ?? d}</span>;
 }
 
 export function PEstado({ e }: { e: Estado }) {
