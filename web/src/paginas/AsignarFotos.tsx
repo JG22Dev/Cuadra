@@ -1,9 +1,9 @@
 // Asignar envíos → Desde fotos.
 // El admin carga todas las etiquetas con el celular ("¿Para quién son?" → Sin asignar)
 // y acá las reparte. Si un repartidor ya había cargado ese mismo envío, se coteja en vez de duplicarlo.
-import { useEffect, useMemo, useState } from "react";
-import { cargasSinAsignar, nombreDe } from "../lib/api";
-import { mensajeError, supabase } from "../lib/supabase";
+import { useEffect, useMemo, useState } from 'react';
+import { cargasSinAsignar, nombreDe } from '../lib/api';
+import { mensajeError, supabase } from '../lib/supabase';
 import {
   cambiosParaCorregir,
   claveDireccion,
@@ -14,8 +14,9 @@ import {
   type Distancia,
   type Perfil,
   type Referencia,
-} from "../shared";
-import { PDistancia } from "../ui/comun";
+} from '../shared';
+import { PDistancia } from '../ui/comun';
+import { SubirFotos } from './SubirFotos';
 
 interface Item {
   c: Carga;
@@ -44,27 +45,25 @@ export function AsignarFotos({
   const [cargas, setCargas] = useState<Carga[] | null>(null);
   const [otros, setOtros] = useState<Map<string, Carga>>(new Map());
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
-  const [destinoMasivo, setDestinoMasivo] = useState("");
-  const [zona, setZona] = useState("");
-  const [buscar, setBuscar] = useState("");
+  const [destinoMasivo, setDestinoMasivo] = useState('');
+  const [zona, setZona] = useState('');
+  const [buscar, setBuscar] = useState('');
   const [saliendo, setSaliendo] = useState<Set<string>>(new Set());
   const [ocupado, setOcupado] = useState(false);
-  const [mensaje, setMensaje] = useState("");
-  const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState('');
+  const [error, setError] = useState('');
 
   async function cargar() {
     try {
       const cs = await cargasSinAsignar();
-      const codigos = [
-        ...new Set(cs.map((c) => c.codigo).filter(Boolean)),
-      ] as string[];
+      const codigos = [...new Set(cs.map((c) => c.codigo).filter(Boolean))] as string[];
       const m = new Map<string, Carga>();
       for (let i = 0; i < codigos.length; i += 200) {
         const { data, error: e } = await supabase
-          .from("cargas")
-          .select("*")
-          .in("codigo", codigos.slice(i, i + 200))
-          .eq("por_asignar", false);
+          .from('cargas')
+          .select('*')
+          .in('codigo', codigos.slice(i, i + 200))
+          .eq('por_asignar', false);
         if (e) throw e;
         for (const c of data as Carga[]) if (c.codigo) m.set(c.codigo, c);
       }
@@ -73,11 +72,7 @@ export function AsignarFotos({
       alCambiar(cs.length);
     } catch (e) {
       const t = mensajeError(e);
-      setError(
-        /por_asignar/.test(t)
-          ? "Falta correr la migración 007 en Supabase (SQL Editor) para usar las fotos sin asignar."
-          : t,
-      );
+      setError(/por_asignar/.test(t) ? 'Falta correr la migración 007 en Supabase (SQL Editor) para usar las fotos sin asignar.' : t);
       setCargas([]);
     }
   }
@@ -93,40 +88,27 @@ export function AsignarFotos({
         return {
           c,
           otro,
-          diferencias: otro
-            ? compararCarga(otro, referenciaDe(c)).filter((d) => d.importante)
-            : [],
+          diferencias: otro ? compararCarga(otro, referenciaDe(c)).filter((d) => d.importante) : [],
         };
       }),
     [cargas, otros],
   );
-  const zonaDe = (c: Carga) => c.partido || c.localidad || "Sin zona";
+  const zonaDe = (c: Carga) => c.partido || c.localidad || 'Sin zona';
   const zonas = [...new Set(items.map((x) => zonaDe(x.c)))].sort();
   const visibles = items.filter((x) => {
     if (zona && zonaDe(x.c) !== zona) return false;
-    if (
-      buscar &&
-      !claveDireccion(
-        `${x.c.direccion} ${x.c.localidad} ${x.c.codigo ?? ""}`,
-      ).includes(claveDireccion(buscar))
-    )
-      return false;
+    if (buscar && !claveDireccion(`${x.c.direccion} ${x.c.localidad} ${x.c.codigo ?? ''}`).includes(claveDireccion(buscar))) return false;
     return true;
   });
   const libres = visibles.filter((x) => !x.otro);
   const yaCargados = visibles.filter((x) => x.otro);
   const coinciden = yaCargados.filter((x) => x.diferencias.length === 0);
   const marcadasVisibles = libres.filter((x) => marcadas.has(x.c.id));
-  const todasMarcadas =
-    libres.length > 0 && libres.every((x) => marcadas.has(x.c.id));
+  const todasMarcadas = libres.length > 0 && libres.every((x) => marcadas.has(x.c.id));
 
-  async function conAnimacion(
-    ids: string[],
-    accion: () => Promise<void>,
-    texto: string,
-  ) {
+  async function conAnimacion(ids: string[], accion: () => Promise<void>, texto: string) {
     setOcupado(true);
-    setError("");
+    setError('');
     try {
       await accion();
       setSaliendo(new Set(ids));
@@ -154,13 +136,13 @@ export function AsignarFotos({
       async () => {
         for (let i = 0; i < ids.length; i += 200) {
           const { error: e } = await supabase
-            .from("cargas")
+            .from('cargas')
             .update({ repartidor_id: repartidorId, por_asignar: false })
-            .in("id", ids.slice(i, i + 200));
+            .in('id', ids.slice(i, i + 200));
           if (e) throw e;
         }
       },
-      `✓ ${ids.length} ${ids.length === 1 ? "envío asignado" : "envíos asignados"} a ${nombreDe(porId.get(repartidorId))}.`,
+      `✓ ${ids.length} ${ids.length === 1 ? 'envío asignado' : 'envíos asignados'} a ${nombreDe(porId.get(repartidorId))}.`,
     );
   }
 
@@ -176,98 +158,65 @@ export function AsignarFotos({
       async () => {
         for (const x of xs) {
           const otro = x.otro as Carga;
-          const cambios = corregir
-            ? cambiosParaCorregir(x.diferencias, referenciaDe(x.c))
-            : {};
+          const cambios = corregir ? cambiosParaCorregir(x.diferencias, referenciaDe(x.c)) : {};
           const { error: e1 } = await supabase
-            .from("cargas")
+            .from('cargas')
             .update({ ...cambios, ...marca })
-            .eq("id", otro.id);
+            .eq('id', otro.id);
           if (e1) throw e1;
-          const { error: e2 } = await supabase
-            .from("cargas")
-            .delete()
-            .eq("id", x.c.id);
+          const { error: e2 } = await supabase.from('cargas').delete().eq('id', x.c.id);
           if (e2) throw e2;
         }
       },
-      `✓ ${xs.length} ${xs.length === 1 ? "envío cotejado" : "envíos cotejados"}${corregir ? " y corregidos" : ""}: quedó la carga del repartidor, sin duplicar.`,
+      `✓ ${xs.length} ${xs.length === 1 ? 'envío cotejado' : 'envíos cotejados'}${corregir ? ' y corregidos' : ''}: quedó la carga del repartidor, sin duplicar.`,
     );
   }
 
   async function cambiarDistancia(c: Carga, d: Distancia) {
-    const { error: e } = await supabase
-      .from("cargas")
-      .update({ distancia: d, distancia_cambiada: true })
-      .eq("id", c.id);
+    const { error: e } = await supabase.from('cargas').update({ distancia: d, distancia_cambiada: true }).eq('id', c.id);
     if (e) return setError(mensajeError(e));
-    setCargas((cs) =>
-      (cs ?? []).map((x) =>
-        x.id === c.id ? { ...x, distancia: d, distancia_cambiada: true } : x,
-      ),
-    );
+    setCargas((cs) => (cs ?? []).map((x) => (x.id === c.id ? { ...x, distancia: d, distancia_cambiada: true } : x)));
   }
 
   async function borrar(c: Carga) {
-    if (
-      !confirm(
-        `¿Borrar "${c.direccion || c.codigo}"? Es solo tu carga sin asignar.`,
-      )
-    )
-      return;
+    if (!confirm(`¿Borrar "${c.direccion || c.codigo}"? Es solo tu carga sin asignar.`)) return;
     await conAnimacion(
       [c.id],
       async () => {
-        const { error: e } = await supabase
-          .from("cargas")
-          .delete()
-          .eq("id", c.id);
+        const { error: e } = await supabase.from('cargas').delete().eq('id', c.id);
         if (e) throw e;
       },
-      "Borrado.",
+      'Borrado.',
     );
   }
 
   async function verFoto(c: Carga) {
     if (!c.foto_path) return;
-    const { data, error: e } = await supabase.storage
-      .from("etiquetas")
-      .createSignedUrl(c.foto_path, 600);
-    if (e || !data)
-      return setError(e ? mensajeError(e) : "No se encontró la foto");
-    window.open(data.signedUrl, "_blank", "noopener");
+    const { data, error: e } = await supabase.storage.from('etiquetas').createSignedUrl(c.foto_path, 600);
+    if (e || !data) return setError(e ? mensajeError(e) : 'No se encontró la foto');
+    window.open(data.signedUrl, '_blank', 'noopener');
   }
 
-  if (cargas === null)
-    return (
-      <div className="tarjeta relleno">Cargando las fotos sin asignar…</div>
-    );
+  if (cargas === null) return <div className="tarjeta relleno">Cargando las fotos sin asignar…</div>;
 
   return (
     <>
+      <SubirFotos repartidores={repartidores} yaCargadas={cargas} alGuardar={cargar} />
       {error && (
-        <div
-          className="tarjeta relleno"
-          style={{ color: "var(--rojo, #b3261e)" }}
-        >
+        <div className="tarjeta relleno" style={{ color: 'var(--rojo, #b3261e)' }}>
           {error}
         </div>
       )}
       {items.length === 0 && !error && (
         <div className="tarjeta relleno vacio">
-          🎉 No hay fotos sin asignar. Para cargar: en la app, Anotar → sacá o
-          elegí las fotos → «¿Para quién son?» → <b>Sin asignar</b>.
+          🎉 No hay fotos sin asignar. Subilas desde la compu con el botón de arriba, o desde la app: Anotar → sacá o elegí las fotos → «¿Para quién
+          son?» → <b>Sin asignar</b>.
         </div>
       )}
       {items.length > 0 && (
         <>
           <div className="tarjeta filtros">
-            <select
-              className="campo"
-              aria-label="Zona"
-              value={zona}
-              onChange={(e) => setZona(e.target.value)}
-            >
+            <select className="campo" aria-label="Zona" value={zona} onChange={(e) => setZona(e.target.value)}>
               <option value="">Todas las zonas ({items.length})</option>
               {zonas.map((z) => (
                 <option key={z} value={z}>
@@ -280,81 +229,63 @@ export function AsignarFotos({
               placeholder="Buscar dirección o código…"
               value={buscar}
               onChange={(e) => setBuscar(e.target.value)}
-              style={{ flex: "1 1 200px" }}
+              style={{ flex: '1 1 200px' }}
             />
           </div>
-          {mensaje && (
-            <div
-              style={{ color: "var(--verde)", fontSize: 14, fontWeight: 600 }}
-            >
-              {mensaje}
-            </div>
-          )}
+          {mensaje && <div style={{ color: 'var(--verde)', fontSize: 14, fontWeight: 600 }}>{mensaje}</div>}
 
           {yaCargados.length > 0 && (
             <section
               className="tarjeta relleno"
               style={{
-                display: "flex",
-                flexDirection: "column",
+                display: 'flex',
+                flexDirection: 'column',
                 gap: 10,
-                borderLeft: "4px solid var(--ambar)",
+                borderLeft: '4px solid var(--ambar)',
               }}
             >
               <div
                 style={{
-                  display: "flex",
+                  display: 'flex',
                   gap: 10,
-                  flexWrap: "wrap",
-                  alignItems: "center",
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
                 }}
               >
-                <h2 style={{ margin: 0, flex: 1 }}>
-                  Ya los cargó un repartidor ({yaCargados.length})
-                </h2>
+                <h2 style={{ margin: 0, flex: 1 }}>Ya los cargó un repartidor ({yaCargados.length})</h2>
                 {coinciden.length > 0 && (
-                  <button
-                    className="boton primario"
-                    disabled={ocupado}
-                    onClick={() => unir(coinciden, false)}
-                  >
+                  <button className="boton primario" disabled={ocupado} onClick={() => unir(coinciden, false)}>
                     ✓ Aprobar los {coinciden.length} que coinciden
                   </button>
                 )}
               </div>
-              <p style={{ margin: 0, fontSize: 13, color: "var(--gris)" }}>
-                No se duplican: se queda la carga del repartidor y se borra tu
-                foto. Si algo no coincide, elegís cuál vale.
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--gris)' }}>
+                No se duplican: se queda la carga del repartidor y se borra tu foto. Si algo no coincide, elegís cuál vale.
               </p>
               {yaCargados.map((x) => {
                 const otro = x.otro as Carga;
                 return (
                   <div
                     key={x.c.id}
-                    className={
-                      saliendo.has(x.c.id) ? "fila-saliendo" : undefined
-                    }
+                    className={saliendo.has(x.c.id) ? 'fila-saliendo' : undefined}
                     style={{
-                      border: "1px solid var(--borde-suave)",
+                      border: '1px solid var(--borde-suave)',
                       borderRadius: 12,
                       padding: 12,
-                      display: "flex",
+                      display: 'flex',
                       gap: 12,
-                      flexWrap: "wrap",
+                      flexWrap: 'wrap',
                     }}
                   >
-                    <div style={{ flex: "1 1 260px" }}>
-                      <div style={{ fontWeight: 600 }}>
-                        {x.c.direccion || otro.direccion || x.c.codigo}
-                      </div>
-                      <div style={{ fontSize: 12, color: "var(--gris)" }}>
-                        Lo cargó {nombreDe(porId.get(otro.repartidor_id))} el{" "}
-                        {fechaCorta(otro.fecha_retiro)} · {x.c.codigo}
+                    <div style={{ flex: '1 1 260px' }}>
+                      <div style={{ fontWeight: 600 }}>{x.c.direccion || otro.direccion || x.c.codigo}</div>
+                      <div style={{ fontSize: 12, color: 'var(--gris)' }}>
+                        Lo cargó {nombreDe(porId.get(otro.repartidor_id))} el {fechaCorta(otro.fecha_retiro)} · {x.c.codigo}
                       </div>
                       {x.diferencias.length === 0 ? (
                         <div
                           style={{
-                            color: "var(--verde)",
+                            color: 'var(--verde)',
                             fontSize: 14,
                             marginTop: 6,
                           }}
@@ -364,7 +295,7 @@ export function AsignarFotos({
                       ) : (
                         <div
                           style={{
-                            display: "grid",
+                            display: 'grid',
                             gap: 2,
                             marginTop: 6,
                             fontSize: 14,
@@ -372,19 +303,19 @@ export function AsignarFotos({
                         >
                           {x.diferencias.map((d) => (
                             <div key={d.campo}>
-                              <b>{d.etiqueta}:</b>{" "}
+                              <b>{d.etiqueta}:</b>{' '}
                               <span
                                 style={{
-                                  color: "var(--rojo, #b3261e)",
-                                  textDecoration: "line-through",
+                                  color: 'var(--rojo, #b3261e)',
+                                  textDecoration: 'line-through',
                                 }}
                               >
                                 {d.cargado}
-                              </span>{" "}
-                              →{" "}
+                              </span>{' '}
+                              →{' '}
                               <span
                                 style={{
-                                  color: "var(--verde)",
+                                  color: 'var(--verde)',
                                   fontWeight: 600,
                                 }}
                               >
@@ -397,29 +328,19 @@ export function AsignarFotos({
                     </div>
                     <div
                       style={{
-                        display: "flex",
-                        flexDirection: "column",
+                        display: 'flex',
+                        flexDirection: 'column',
                         gap: 6,
-                        justifyContent: "center",
+                        justifyContent: 'center',
                       }}
                     >
                       {x.diferencias.length > 0 && (
-                        <button
-                          className="boton primario chico"
-                          disabled={ocupado}
-                          onClick={() => unir([x], true)}
-                        >
+                        <button className="boton primario chico" disabled={ocupado} onClick={() => unir([x], true)}>
                           Corregir con mi foto
                         </button>
                       )}
-                      <button
-                        className="boton borde chico"
-                        disabled={ocupado}
-                        onClick={() => unir([x], false)}
-                      >
-                        {x.diferencias.length
-                          ? `Lo de ${nombreDe(porId.get(otro.repartidor_id))} está bien`
-                          : "Aprobar"}
+                      <button className="boton borde chico" disabled={ocupado} onClick={() => unir([x], false)}>
+                        {x.diferencias.length ? `Lo de ${nombreDe(porId.get(otro.repartidor_id))} está bien` : 'Aprobar'}
                       </button>
                     </div>
                   </div>
@@ -428,27 +349,11 @@ export function AsignarFotos({
             </section>
           )}
 
-          <div
-            className="tarjeta filtros"
-            style={{ position: "sticky", top: 0, zIndex: 5 }}
-          >
-            <button
-              className="boton borde chico"
-              onClick={() =>
-                setMarcadas(
-                  todasMarcadas
-                    ? new Set()
-                    : new Set(libres.map((x) => x.c.id)),
-                )
-              }
-            >
-              {todasMarcadas
-                ? "Desmarcar todos"
-                : `Marcar los ${libres.length} que se ven`}
+          <div className="tarjeta filtros" style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+            <button className="boton borde chico" onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(libres.map((x) => x.c.id)))}>
+              {todasMarcadas ? 'Desmarcar todos' : `Marcar los ${libres.length} que se ven`}
             </button>
-            <span style={{ fontWeight: 600 }}>
-              {marcadasVisibles.length} marcados
-            </span>
+            <span style={{ fontWeight: 600 }}>{marcadasVisibles.length} marcados</span>
             <select
               className="campo"
               aria-label="Repartidor para los marcados"
@@ -464,12 +369,10 @@ export function AsignarFotos({
             </select>
             <button
               className="boton primario"
-              disabled={
-                !destinoMasivo || marcadasVisibles.length === 0 || ocupado
-              }
+              disabled={!destinoMasivo || marcadasVisibles.length === 0 || ocupado}
               onClick={() => asignar(marcadasVisibles, destinoMasivo)}
             >
-              {ocupado ? "Asignando…" : "Asignar marcados"}
+              {ocupado ? 'Asignando…' : 'Asignar marcados'}
             </button>
           </div>
 
@@ -486,12 +389,7 @@ export function AsignarFotos({
               </thead>
               <tbody>
                 {libres.map((x) => (
-                  <tr
-                    key={x.c.id}
-                    className={
-                      saliendo.has(x.c.id) ? "fila-saliendo" : undefined
-                    }
-                  >
+                  <tr key={x.c.id} className={saliendo.has(x.c.id) ? 'fila-saliendo' : undefined}>
                     <td>
                       <input
                         type="checkbox"
@@ -508,68 +406,44 @@ export function AsignarFotos({
                       />
                     </td>
                     <td>
-                      {x.c.direccion || (
-                        <span style={{ color: "var(--ambar)" }}>
-                          Solo QR (sin dirección)
-                        </span>
-                      )}
+                      {x.c.direccion || <span style={{ color: 'var(--ambar)' }}>Solo QR (sin dirección)</span>}
                       <div
                         style={{
                           fontSize: 12,
-                          color: "var(--gris)",
-                          display: "flex",
+                          color: 'var(--gris)',
+                          display: 'flex',
                           gap: 8,
                         }}
                       >
                         <span>
-                          {fechaCorta(x.c.fecha_retiro)} ·{" "}
-                          {x.c.codigo ?? "sin código"}
+                          {fechaCorta(x.c.fecha_retiro)} · {x.c.codigo ?? 'sin código'}
                         </span>
                         {x.c.foto_path && (
-                          <button
-                            className="enlace"
-                            style={{ fontSize: 12 }}
-                            onClick={() => verFoto(x.c)}
-                          >
+                          <button className="enlace" style={{ fontSize: 12 }} onClick={() => verFoto(x.c)}>
                             ver foto
                           </button>
                         )}
-                        <button
-                          className="enlace"
-                          style={{ fontSize: 12 }}
-                          onClick={() => borrar(x.c)}
-                        >
+                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => borrar(x.c)}>
                           borrar
                         </button>
                       </div>
                     </td>
                     <td>
-                      {x.c.localidad || "—"}
-                      {x.c.partido && (
-                        <div style={{ fontSize: 12, color: "var(--gris)" }}>
-                          {x.c.partido}
-                        </div>
-                      )}
+                      {x.c.localidad || '—'}
+                      {x.c.partido && <div style={{ fontSize: 12, color: 'var(--gris)' }}>{x.c.partido}</div>}
                     </td>
                     <td>
                       {x.c.partido ? (
                         <PDistancia d={x.c.distancia} />
                       ) : (
-                        <span
-                          style={{ display: "inline-flex", gap: 4 }}
-                          title="La zona no está en tus localidades: elegí corto o largo"
-                        >
-                          {(["corto", "largo"] as Distancia[]).map((d) => (
+                        <span style={{ display: 'inline-flex', gap: 4 }} title="La zona no está en tus localidades: elegí corto o largo">
+                          {(['corto', 'largo'] as Distancia[]).map((d) => (
                             <button
                               key={d}
-                              className={
-                                x.c.distancia === d && x.c.distancia_cambiada
-                                  ? "boton primario chico"
-                                  : "boton borde chico"
-                              }
+                              className={x.c.distancia === d && x.c.distancia_cambiada ? 'boton primario chico' : 'boton borde chico'}
                               onClick={() => cambiarDistancia(x.c, d)}
                             >
-                              {d === "corto" ? "Corto" : "Largo"}
+                              {d === 'corto' ? 'Corto' : 'Largo'}
                             </button>
                           ))}
                         </span>
