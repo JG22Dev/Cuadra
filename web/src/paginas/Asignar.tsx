@@ -13,6 +13,7 @@ import {
   type FilaLogistica,
 } from '../shared';
 import { AsignarFotos } from './AsignarFotos';
+import { Tickets } from './Tickets';
 import { Estado_, PDistancia } from '../ui/comun';
 
 interface Fila {
@@ -41,7 +42,7 @@ export function Asignar() {
   const repartidores = (equipo.datos ?? []).filter((p) => p.activo);
   const porId = new Map((equipo.datos ?? []).map((p) => [p.id, p]));
 
-  const [modo, setModo] = useState<'fotos' | 'listado'>('fotos');
+  const [modo, setModo] = useState<'fotos' | 'listado' | 'tickets'>('fotos');
   const [nFotos, setNFotos] = useState<number | null>(null);
   const [nombreArchivo, setNombreArchivo] = useState('');
   const [listado, setListado] = useState<FilaLogistica[]>([]);
@@ -256,7 +257,12 @@ export function Asignar() {
         <button className={modo === 'listado' ? 'boton primario' : 'boton borde'} onClick={() => setModo('listado')}>
           📄 Desde un listado de Cardinal
         </button>
+        <button className={modo === 'tickets' ? 'boton primario' : 'boton borde'} onClick={() => setModo('tickets')}>
+          🧾 Tickets
+        </button>
       </div>
+
+      {modo === 'tickets' && <Tickets porId={porId} />}
 
       {modo === 'fotos' && <AsignarFotos repartidores={repartidores} porId={porId} alCambiar={setNFotos} />}
 

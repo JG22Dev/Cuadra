@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cargasSinAsignar, nombreDe } from '../lib/api';
 import { mensajeError, supabase } from '../lib/supabase';
+import { abrirTicket, contarZonas, guardarTicket } from '../lib/ticket';
 import {
   cambiosParaCorregir,
   claveDireccion,
@@ -12,11 +13,9 @@ import {
   hoy,
   type Carga,
   type Diferencia,
-  type Distancia,
   type Perfil,
   type Referencia,
 } from '../shared';
-import { PDistancia } from '../ui/comun';
 import { SubirFotos } from './SubirFotos';
 import { EditarCarga } from '../ui/EditarCarga';
 import { Miniatura, VisorFotos, useEnlacesFotos } from '../ui/VistaFoto';
@@ -149,9 +148,10 @@ export function AsignarFotos({
   const yaCargados = visibles.filter((x) => x.otro);
   const coinciden = yaCargados.filter((x) => x.diferencias.length === 0 && x.por !== 'direccion');
   const marcadasVisibles = libres.filter((x) => marcadas.has(x.c.id));
+  const resumen = contarZonas((marcadasVisibles.length ? marcadasVisibles : libres).map((x) => x.c));
   const todasMarcadas = libres.length > 0 && libres.every((x) => marcadas.has(x.c.id));
 
-  async function conAnimacion(ids: string[], accion: () => Promise<void>, texto: string) {
+  async function conAnimacion(ids: string[], accion: () => Promise<void>, texto: string, despues?: () => Promise<void>) {
     setOcupado(true);
     setError('');
     try {
@@ -165,6 +165,7 @@ export function AsignarFotos({
       });
       setMarcadas(new Set());
       setMensaje(texto);
+      if (despues) await despues();
     } catch (e) {
       setError(mensajeError(e));
     } finally {
@@ -173,8 +174,23 @@ export function AsignarFotos({
     }
   }
 
-  function asignar(xs: Item[], repartidorId: string) {
+  async function cambiarZona(c: Carga, z: 'corto' | 'largo' | 'xl') {
+    const cambios: Partial<Carga> =
+      z === 'xl'
+        ? { tipo: c.tipo === 'xl' ? 'flex' : 'xl' }
+        : { distancia: z, distancia_cambiada: true, ...(c.tipo === 'xl' ? { tipo: 'flex' as const } : {}) };
+    setCargas((cs) => (cs ?? []).map((x) => (x.id === c.id ? { ...x, ...cambios } : x)));
+    const { error: e } = await supabase.from('cargas').update(cambios).eq('id', c.id);
+    if (e) {
+      setError(/check/.test(e.message) ? 'Para usar XL falta correr la migración 005 en Supabase.' : mensajeError(e));
+      cargar();
+    }
+  }
+
+  function asignar(xs: Item[], repartidorId: string, imprimir = false) {
     if (!repartidorId || xs.length === 0) return;
+    // La pestaña del ticket se abre ya (al tocar), si no el navegador la bloquea.
+    const ventana = imprimir ? window.open('', '_blank') : null;
     const ids = xs.map((x) => x.c.id);
     return conAnimacion(
       ids,
@@ -188,6 +204,12 @@ export function AsignarFotos({
         }
       },
       `✓ ${ids.length} ${ids.length === 1 ? 'envío asignado' : 'envíos asignados'} a ${nombreDe(porId.get(repartidorId))}.`,
+      imprimir
+        ? async () => {
+            const lista = xs.map((x) => ({ ...x.c, repartidor_id: repartidorId, por_asignar: false }));
+            abrirTicket({ numero: await guardarTicket(repartidorId, lista), repartidor: nombreDe(porId.get(repartidorId)), cargas: lista }, ventana);
+          }
+        : undefined,
     );
   }
 
@@ -217,12 +239,6 @@ export function AsignarFotos({
     );
   }
 
-  async function cambiarDistancia(c: Carga, d: Distancia) {
-    const { error: e } = await supabase.from('cargas').update({ distancia: d, distancia_cambiada: true }).eq('id', c.id);
-    if (e) return setError(mensajeError(e));
-    setCargas((cs) => (cs ?? []).map((x) => (x.id === c.id ? { ...x, distancia: d, distancia_cambiada: true } : x)));
-  }
-
   async function cambiarDia(xs: Item[], d: string) {
     const ids = xs.map((x) => x.c.id);
     setOcupado(true);
@@ -249,18 +265,6 @@ export function AsignarFotos({
         }
       },
       `🗑 ${ids.length} ${ids.length === 1 ? 'eliminada' : 'eliminadas'}.`,
-    );
-  }
-
-  async function borrar(c: Carga) {
-    if (!confirm(`¿Borrar "${c.direccion || c.codigo}"? Es solo tu carga sin asignar.`)) return;
-    await conAnimacion(
-      [c.id],
-      async () => {
-        const { error: e } = await supabase.from('cargas').delete().eq('id', c.id);
-        if (e) throw e;
-      },
-      'Borrado.',
     );
   }
 
@@ -448,162 +452,177 @@ export function AsignarFotos({
             </section>
           )}
 
-          <div className="tarjeta filtros" style={{ position: 'sticky', top: 0, zIndex: 5 }}>
-            <button className="boton borde chico" onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(libres.map((x) => x.c.id)))}>
-              {todasMarcadas ? 'Desmarcar todos' : `Marcar los ${libres.length} que se ven`}
-            </button>
-            <span style={{ fontWeight: 600 }}>{marcadasVisibles.length} marcados</span>
-            <select
-              className="campo"
-              aria-label="Repartidor para los marcados"
-              value={destinoMasivo}
-              onChange={(e) => setDestinoMasivo(e.target.value)}
-            >
-              <option value="">Asignar a…</option>
-              {repartidores.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {nombreDe(p)}
-                </option>
-              ))}
-            </select>
-            <button
-              className="boton primario"
-              disabled={!destinoMasivo || marcadasVisibles.length === 0 || ocupado}
-              onClick={() => asignar(marcadasVisibles, destinoMasivo)}
-            >
-              {ocupado ? 'Asignando…' : 'Asignar marcados'}
-            </button>
-            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <input
-                className="campo"
-                type="date"
-                aria-label="Nuevo día de carga"
-                value={nuevoDia}
-                max={hoy()}
-                onChange={(e) => setNuevoDia(e.target.value)}
-              />
+          <div className="asignar-grilla">
+            {/* Lista de envíos */}
+            <section className="tarjeta tabla">
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '12px 14px', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, flex: 1 }}>Envíos sin asignar ({libres.length})</h2>
+                <button className="boton borde chico" onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(libres.map((x) => x.c.id)))}>
+                  {todasMarcadas ? 'Desmarcar todos' : 'Marcar todos'}
+                </button>
+              </div>
+              <table style={{ minWidth: 620 }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: 32 }}></th>
+                    <th>Destino / envío</th>
+                    <th>Zona</th>
+                    <th>Estado</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {libres.map((x) => {
+                    const falta = !x.c.codigo
+                      ? 'Falta identificación'
+                      : !x.c.direccion
+                        ? 'Sin dirección'
+                        : !x.c.partido && !x.c.distancia_cambiada && x.c.tipo !== 'xl'
+                          ? 'Elegí la zona'
+                          : '';
+                    return (
+                      <tr
+                        key={x.c.id}
+                        className={saliendo.has(x.c.id) ? 'fila-saliendo' : undefined}
+                        style={marcadas.has(x.c.id) ? { background: 'var(--azul-suave, #eef4ff)' } : undefined}
+                      >
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Marcar ${x.c.direccion || x.c.codigo}`}
+                            checked={marcadas.has(x.c.id)}
+                            onChange={() =>
+                              setMarcadas((m) => {
+                                const n = new Set(m);
+                                if (n.has(x.c.id)) n.delete(x.c.id);
+                                else n.add(x.c.id);
+                                return n;
+                              })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                            <Miniatura src={x.c.foto_path ? enlaces.get(x.c.foto_path) : null} titulo={x.c.direccion || x.c.codigo || 'Etiqueta'} />
+                            <div>
+                              <b>{x.c.localidad || x.c.partido || 'Sin localidad'}</b>
+                              <div style={{ fontSize: 12, color: 'var(--gris)' }}>
+                                {x.c.direccion || 'sin dirección'} · {x.c.codigo ?? 'sin código'} · {fechaCorta(x.c.fecha_retiro)}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span className="chips-zona">
+                            {(['corto', 'largo', 'xl'] as const).map((z) => {
+                              const activo = z === 'xl' ? x.c.tipo === 'xl' : x.c.tipo !== 'xl' && x.c.distancia === z;
+                              return (
+                                <button key={z} className={activo ? 'activo' : undefined} disabled={ocupado} onClick={() => cambiarZona(x.c, z)}>
+                                  {z === 'corto' ? 'Corto' : z === 'largo' ? 'Largo' : 'XL'}
+                                </button>
+                              );
+                            })}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: 13, color: falta ? 'var(--ambar)' : 'var(--verde)', fontWeight: 600 }}>{falta || 'Listo'}</td>
+                        <td>
+                          <button className="boton borde chico" onClick={() => setEditando(x.c)}>
+                            Revisar
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {libres.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="vacio">
+                        No hay fotos libres con estos filtros
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </section>
+
+            {/* Resumen y asignación */}
+            <aside className="tarjeta relleno asignar-resumen">
+              <h2 style={{ margin: 0 }}>Resumen</h2>
+              <div className="resumen-total">
+                <span>{marcadasVisibles.length ? 'Envíos marcados' : 'Envíos sin asignar'}</span>
+                <b>{resumen.total}</b>
+              </div>
+              <table className="resumen-zonas">
+                <tbody>
+                  <tr>
+                    <td>Corto</td>
+                    <td>{resumen.corto}</td>
+                  </tr>
+                  <tr>
+                    <td>Largo</td>
+                    <td>{resumen.largo}</td>
+                  </tr>
+                  <tr>
+                    <td>XL</td>
+                    <td>{resumen.xl}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <label className="etiqueta">
+                Asignar a
+                <select className="campo" value={destinoMasivo} onChange={(e) => setDestinoMasivo(e.target.value)}>
+                  <option value="">Elegí el repartidor…</option>
+                  {repartidores.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {nombreDe(p)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {marcadasVisibles.length === 0 && <div style={{ fontSize: 13, color: 'var(--gris)' }}>Marcá los envíos de la lista que le das.</div>}
+              <button
+                className="boton primario"
+                disabled={!destinoMasivo || marcadasVisibles.length === 0 || ocupado}
+                onClick={() => asignar(marcadasVisibles, destinoMasivo, true)}
+              >
+                🖨 Asignar {marcadasVisibles.length || ''} e imprimir ticket
+              </button>
               <button
                 className="boton borde"
-                disabled={!nuevoDia || marcadasVisibles.length === 0 || ocupado}
-                onClick={() => cambiarDia(marcadasVisibles, nuevoDia)}
+                disabled={!destinoMasivo || marcadasVisibles.length === 0 || ocupado}
+                onClick={() => asignar(marcadasVisibles, destinoMasivo)}
               >
-                Cambiar el día
+                Asignar sin imprimir
               </button>
-            </span>
-            <button
-              className="boton chico"
-              style={{ background: 'var(--rojo, #b3261e)', color: '#fff' }}
-              disabled={marcadasVisibles.length === 0 || ocupado}
-              onClick={() => eliminar(marcadasVisibles)}
-            >
-              🗑 Eliminar marcados
-            </button>
-          </div>
-
-          <section className="tarjeta tabla">
-            <table style={{ minWidth: 760 }}>
-              <thead>
-                <tr>
-                  <th style={{ width: 36 }}></th>
-                  <th style={{ width: 56 }}>Foto</th>
-                  <th>Dirección</th>
-                  <th>Zona</th>
-                  <th>Distancia</th>
-                  <th>Repartidor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {libres.map((x) => (
-                  <tr key={x.c.id} className={saliendo.has(x.c.id) ? 'fila-saliendo' : undefined}>
-                    <td>
+              {marcadasVisibles.length > 0 && (
+                <details>
+                  <summary style={{ cursor: 'pointer', fontSize: 13 }}>Más acciones con los marcados</summary>
+                  <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                    <span style={{ display: 'flex', gap: 6 }}>
                       <input
-                        type="checkbox"
-                        aria-label={`Marcar ${x.c.direccion || x.c.codigo}`}
-                        checked={marcadas.has(x.c.id)}
-                        onChange={() =>
-                          setMarcadas((m) => {
-                            const n = new Set(m);
-                            if (n.has(x.c.id)) n.delete(x.c.id);
-                            else n.add(x.c.id);
-                            return n;
-                          })
-                        }
-                      />
-                    </td>
-                    <td>
-                      <Miniatura src={x.c.foto_path ? enlaces.get(x.c.foto_path) : null} titulo={x.c.direccion || x.c.codigo || 'Etiqueta'} />
-                    </td>
-                    <td>
-                      {x.c.direccion || <span style={{ color: 'var(--ambar)' }}>Solo QR (sin dirección)</span>}
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: 'var(--gris)',
-                          display: 'flex',
-                          gap: 8,
-                        }}
-                      >
-                        <span>
-                          {fechaCorta(x.c.fecha_retiro)} · {x.c.codigo ?? 'sin código'}
-                        </span>
-                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => setEditando(x.c)}>
-                          editar
-                        </button>
-                        <button className="enlace" style={{ fontSize: 12 }} onClick={() => borrar(x.c)}>
-                          borrar
-                        </button>
-                      </div>
-                    </td>
-                    <td>
-                      {x.c.localidad || '—'}
-                      {x.c.partido && <div style={{ fontSize: 12, color: 'var(--gris)' }}>{x.c.partido}</div>}
-                    </td>
-                    <td>
-                      {x.c.partido ? (
-                        <PDistancia d={x.c.distancia} />
-                      ) : (
-                        <span style={{ display: 'inline-flex', gap: 4 }} title="La zona no está en tus localidades: elegí corto o largo">
-                          {(['corto', 'largo'] as Distancia[]).map((d) => (
-                            <button
-                              key={d}
-                              className={x.c.distancia === d && x.c.distancia_cambiada ? 'boton primario chico' : 'boton borde chico'}
-                              onClick={() => cambiarDistancia(x.c, d)}
-                            >
-                              {d === 'corto' ? 'Corto' : 'Largo'}
-                            </button>
-                          ))}
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      <select
                         className="campo"
-                        style={{ minHeight: 34 }}
-                        aria-label="Repartidor"
-                        value=""
-                        disabled={ocupado}
-                        onChange={(e) => asignar([x], e.target.value)}
-                      >
-                        <option value="">Asignar a…</option>
-                        {repartidores.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {nombreDe(p)}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-                {libres.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="vacio">
-                      No hay fotos libres con estos filtros
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </section>
+                        type="date"
+                        aria-label="Nuevo día de carga"
+                        value={nuevoDia}
+                        max={hoy()}
+                        onChange={(e) => setNuevoDia(e.target.value)}
+                      />
+                      <button className="boton borde chico" disabled={!nuevoDia || ocupado} onClick={() => cambiarDia(marcadasVisibles, nuevoDia)}>
+                        Cambiar el día
+                      </button>
+                    </span>
+                    <button
+                      className="boton chico"
+                      style={{ background: 'var(--rojo, #b3261e)', color: '#fff' }}
+                      disabled={ocupado}
+                      onClick={() => eliminar(marcadasVisibles)}
+                    >
+                      🗑 Eliminar {marcadasVisibles.length}
+                    </button>
+                  </div>
+                </details>
+              )}
+            </aside>
+          </div>
         </>
       )}
       {editando && (

@@ -20,6 +20,7 @@ import {
 } from '../shared';
 import { Estado_, Kpi, PDistancia, PEstado, Periodos } from '../ui/comun';
 import { EditarCarga } from '../ui/EditarCarga';
+import { abrirTicket, guardarTicket } from '../lib/ticket';
 import { Miniatura, VisorFotos, useEnlacesFotos } from '../ui/VistaFoto';
 
 const POR_PAGINA = 100;
@@ -94,6 +95,14 @@ export function Panel() {
     } finally {
       setOcupado(false);
     }
+  }
+
+  const paraTicket = marcadasLista.length ? marcadasLista : filtradas;
+  async function imprimirTicket() {
+    const ids = [...new Set(paraTicket.map((c) => c.repartidor_id))];
+    if (ids.length !== 1) return alert('El ticket es de un solo repartidor: elegilo en el filtro «Repartidor» (o marcá solo envíos de él).');
+    const ventana = window.open('', '_blank');
+    abrirTicket({ numero: await guardarTicket(ids[0], paraTicket), repartidor: nombreDe(porId.get(ids[0])), cargas: paraTicket }, ventana);
   }
 
   async function eliminarMarcadas() {
@@ -317,6 +326,14 @@ export function Panel() {
             {todasMarcadas ? 'Desmarcar todos' : `Marcar los ${visibles.length} que se ven`}
           </button>
           <b style={{ fontSize: 14 }}>{marcadasLista.length} marcados</b>
+          <button
+            className="boton borde chico"
+            disabled={!paraTicket.length}
+            title="Imprime el ticket de un repartidor: los marcados, o si no marcaste nada, todo lo filtrado"
+            onClick={imprimirTicket}
+          >
+            🖨 Ticket
+          </button>
           {marcadasLista.length > 0 && (
             <>
               <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>

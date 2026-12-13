@@ -146,3 +146,17 @@ tr.fila-saliendo { animation: salir 0.35s ease forwards; background: var(--verde
 .editor-foto.con-zoom img { max-width: none; max-height: none; width: 220%; cursor: zoom-out; }
 .editor-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; }
 @media (max-width: 760px) { .editor-cuerpo, .editor-campos { grid-template-columns: 1fr; } }
+
+/* Asignar desde fotos: lista + resumen al costado (como una liquidación) */
+.asignar-grilla { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.asignar-resumen { position: sticky; top: 12px; display: grid; gap: 12px; }
+.resumen-total { background: #1d222b; color: #fff; border-radius: 12px; padding: 14px 16px; border-left: 5px solid var(--azul); display: grid; }
+.resumen-total span { font-size: 13px; opacity: 0.85; }
+.resumen-total b { font-size: 34px; line-height: 1.1; }
+.resumen-zonas { width: 100%; border-collapse: collapse; }
+.resumen-zonas td { padding: 8px 4px; border-bottom: 1px solid var(--borde-suave, #e3e7ee); font-weight: 600; }
+.resumen-zonas td:last-child { text-align: right; }
+.chips-zona { display: inline-flex; gap: 4px; }
+.chips-zona button { border: 1px solid var(--borde-suave, #d7dbe3); background: #fff; border-radius: 8px; padding: 5px 9px; font-size: 13px; font-weight: 600; cursor: pointer; color: inherit; }
+.chips-zona button.activo { border-color: var(--azul); background: var(--azul-suave, #eef4ff); color: var(--azul); }
+@media (max-width: 900px) { .asignar-grilla { grid-template-columns: 1fr; } .asignar-resumen { position: static; } }
